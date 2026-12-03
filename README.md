@@ -32,6 +32,14 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
 - Demo bets can jump the clock from the bet screen. Real bets cannot.
 
+## What this shares with AdVision, and what it does not
+
+AdVision (`advision_backend`) keeps live Stripe keys in AWS Secrets Manager. Its checkout sells credit packs and team plans through Stripe **price IDs**. FollowThru does not use those prices. It charges a PaymentIntent for a stake and tags every Stripe object with `metadata.app=followthru` and `metadata.category=followthru` (override with `STRIPE_CATEGORY`). Use the same Stripe account. Add a **new** webhook for this app. Do not point AdVision's existing webhook here, and do not reuse AdVision price IDs.
+
+AdVision user login is Amazon Cognito. The Google OAuth client in that repo is for Google Ads, not for signing people in. FollowThru needs three new Google OAuth clients (web, iOS, Android). Do not put the Ads client id or client secret into this app.
+
+The handoff for linking those on a Mac is `docs/claude-code-handoff.md`.
+
 ## Sign-in and Stripe (Advizion account, separate category)
 
 Google sign-in verifies ID tokens for the web, iOS, and Android client IDs. Create three OAuth clients in the same Google Cloud project and set the web client's authorized JavaScript origins to the site origin.
@@ -77,6 +85,15 @@ npx cap open android   # or ios
 `CAP_SERVER_URL` is the deployed site. The shell does not bundle the app, because payments, sign-in, and the coach are server-side. For an Android emulator pointed at this machine: `CAP_SERVER_URL=http://10.0.2.2:4877`.
 
 Bundle id: `com.advizion.followthru`.
+
+This cloud environment is Linux and has no Xcode. On a Mac, after the site is deployed:
+
+```bash
+CAP_SERVER_URL=https://your-followthru-host npx cap sync ios
+npx cap open ios
+```
+
+In Xcode, pick your Apple team, then run the FollowThru scheme on a device or simulator. The Apple Watch app is separate: `cd watch/apple && xcodegen generate && open FollowThru.xcodeproj`, set `API_BASE_URL` in `FollowThruWatch/Info.plist` to that same site, and sign `com.advizion.followthru.watch`.
 
 Do not commit `google-services.json` or `GoogleService-Info.plist`. Alarms for the next 7 days are scheduled on the device. Push uses FCM on Android and APNs on iOS.
 
