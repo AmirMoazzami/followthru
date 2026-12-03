@@ -217,6 +217,13 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
       nextLine ? `Next up is ${nextLine}.` : "Your next deadline is tomorrow."
     } You have ${plural(focus.lifelinesLeft, "lifeline")} left on "${focus.title}". Set an alarm 30 minutes before, and decide right now where and when you'll do it.`;
   }
+  if (/\b(what should i do|what do i do|what now|what'?s next|today|plan|next)\b/.test(m) || m.trim().length < 4) {
+    if (open.length === 0) {
+      return `Everything for today is done, ${name}. Prep tomorrow now: lay out what you need, set your alarm, and get to bed on time. ${stakes} is still yours.`;
+    }
+    const list = open.slice(0, 4).map(({ t }) => `- ${t.title}: ${t.status === "overdue" ? "overdue, do it now" : `due ${t.dueLabel}`}`);
+    return [`Here's your list, ${name}:`, ...list, overdue.length ? "Start with the overdue one. Right now." : "Knock out the earliest one first, then check in."].join("\n");
+  }
   if (/\b(should i|can i|is it ok|is it okay|am i allowed|would it be bad)\b/.test(m)) {
     const temptation = /(pizza|cake|sugar|candy|dessert|cookie|soda|drink|beer|wine|alcohol|smoke|cigarette|vape|skip|sleep in|snooze|netflix|party|cheat|order in|takeout)/.exec(m);
     if (temptation) {
@@ -232,13 +239,6 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
       )
       .concat(nextLine ? [`Next: ${nextLine}. Stay on it.`] : ["Nothing else due today. Rest and prep for tomorrow."])
       .join("\n");
-  }
-  if (/\b(what should i do|what do i do|what now|what'?s next|today|plan|next)\b/.test(m) || m.trim().length < 4) {
-    if (open.length === 0) {
-      return `Everything for today is done, ${name}. Prep tomorrow now: lay out what you need, set your alarm, and get to bed on time. ${stakes} is still yours.`;
-    }
-    const list = open.slice(0, 4).map(({ t }) => `- ${t.title}: ${t.status === "overdue" ? "overdue, do it now" : `due ${t.dueLabel}`}`);
-    return [`Here's your list, ${name}:`, ...list, overdue.length ? "Start with the overdue one. Right now." : "Knock out the earliest one first, then check in."].join("\n");
   }
   if (/^(hi|hey|hello|yo|sup|morning|good morning|evening)\b/.test(m.trim())) {
     return `Hey ${name}. Day ${focus.dayNumber} of ${focus.days} on "${focus.title}". ${nextLine ? `Next up: ${nextLine}.` : "You're clear for today."} What do you need from me?`;

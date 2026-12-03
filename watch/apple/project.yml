@@ -1,0 +1,22 @@
+name: FollowThru
+options:
+  bundleIdPrefix: com.advizion
+  deploymentTarget:
+    watchOS: "10.0"
+settings:
+  SWIFT_VERSION: "5.9"
+  MARKETING_VERSION: "1.0.0"
+  CURRENT_PROJECT_VERSION: "1"
+targets:
+  FollowThruWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: FollowThruWatch
+      - path: Core/Sources/FollowThruCore
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.advizion.followthru.watch
+      INFOPLIST_FILE: FollowThruWatch/Info.plist
+      GENERATE_INFOPLIST_FILE: NO
+      CODE_SIGN_STYLE: Automatic
+      TARGETED_DEVICE_FAMILY: 4

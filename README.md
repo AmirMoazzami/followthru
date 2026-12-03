@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# FollowThru
 
-## Getting Started
+Bet on yourself. You stake money on a goal, check in on the tasks you promised, and get the stake back when you follow through. Quit or fail and the remainder is owed to a charity you choose (American Cancer Society by default). FollowThru keeps 30%. A missed deadline forfeits a slice of the stake immediately, so the cost of slipping shows up before the day is over.
 
-First, run the development server:
+The phone app is this web app. iOS and Android are a Capacitor shell around the same deployed site. Apple Watch and Wear OS are native apps that share `docs/watch-api.md`. A browser preview of the wrist layout is at `/watch`.
+
+## Run it
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The dev server listens on port **4877**. With no keys configured, **Try the demo** signs you in and the money is sample money, labeled as such. Nothing is charged.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm run typecheck
+npm test
+npm run test:e2e
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is unset. Production uses Postgres; `scripts/migrate.mjs` runs after `next build`. Migrations are additive.
 
-## Learn More
+## Money
 
-To learn more about Next.js, take a look at the following resources:
+- Stake $5–$1000, 3–180 days, up to 5 tasks, plus a daily coach check-in.
+- Up to 3 live bets.
+- Late penalty is a percent of the original stake, taken when the deadline passes. Checking in before local midnight marks the task late and avoids a strike.
+- A day still open at local midnight is a strike. Lifelines (0–3, default 1) absorb strikes. One more miss fails the bet.
+- Burning the whole stake on late penalties fails it as drained.
+- Finishing refunds whatever is still at stake. Quitting an active bet forfeits the rest after you type `QUIT`.
+- Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
+- Demo bets can jump the clock from the bet screen. Real bets cannot.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Sign-in and Stripe (Advizion account, separate category)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Google sign-in verifies ID tokens for the web, iOS, and Android client IDs. Create three OAuth clients in the same Google Cloud project and set the web client's authorized JavaScript origins to the site origin.
 
-## Deploy on Vercel
+Every Stripe object is tagged `metadata.app=followthru` and `metadata.category` (default `followthru`, override with `STRIPE_CATEGORY`) so this product can be filtered apart from Advizion's other Stripe data in the same account.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET`).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Variable | What it does |
+| --- | --- |
+| `GOOGLE_WEB_CLIENT_ID` | Google Identity Services on the web |
+| `GOOGLE_IOS_CLIENT_ID` | Native iOS sign-in audience |
+| `GOOGLE_ANDROID_CLIENT_ID` | Native Android sign-in audience |
+| `STRIPE_SECRET_KEY` | Live charges, saved cards, refunds |
+| `STRIPE_PUBLISHABLE_KEY` | Payment Element in the browser |
+| `STRIPE_WEBHOOK_SECRET` | Verifies `payment_intent.succeeded` |
+| `STRIPE_CATEGORY` | Stripe metadata category. Default `followthru` |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | Coach. Default model `gpt-5-mini` |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Coach if OpenAI is unset |
+| `CRON_SECRET` | `Authorization: Bearer` for `GET` or `POST /api/cron/tick` |
+| `ADMIN_EMAILS` | Comma-separated Google emails allowed on `/admin` |
+| `FCM_SERVICE_ACCOUNT_JSON` | Firebase service account JSON for Android push |
+| `APNS_KEY_P8` | APNs auth key (`.p8` contents) |
+| `APNS_KEY_ID` / `APNS_TEAM_ID` | APNs token auth |
+| `APNS_BUNDLE_ID` | Default `com.advizion.followthru` |
+| `APNS_PRODUCTION` | `true` for production APNs, otherwise sandbox |
+| `DEMO_LOGIN` | Set to `off` to hide demo sign-in |
+| `DATABASE_URL` | Postgres. Set by the host in production. Leave unset locally |
+
+Without an AI key the coach is a built-in one that still knows the user's bets, deadlines, and money. Crisis language gets a 988 response and the coach stops.
+
+Call `/api/cron/tick` about once a minute with `Authorization: Bearer $CRON_SECRET`. It applies penalties and strikes, sends due reminders, retries refunds, and drops expired pairing codes.
+
+## Phone apps (iOS and Android)
+
+The Capacitor CLI wants Node 24. The web app itself runs on Node 22.
+
+```bash
+CAP_SERVER_URL=https://your-followthru-host npx cap sync
+npx cap open android   # or ios
+```
+
+`CAP_SERVER_URL` is the deployed site. The shell does not bundle the app, because payments, sign-in, and the coach are server-side. For an Android emulator pointed at this machine: `CAP_SERVER_URL=http://10.0.2.2:4877`.
+
+Bundle id: `com.advizion.followthru`.
+
+Do not commit `google-services.json` or `GoogleService-Info.plist`. Alarms for the next 7 days are scheduled on the device. Push uses FCM on Android and APNs on iOS.
+
+## Watches
+
+- Wear OS: `watch/wear-os/README.md`
+- Apple Watch: `watch/apple/README.md` (Xcode on a Mac; the shared client in `watch/apple/Core` has unit tests)
+- API: `docs/watch-api.md`
+- Pair from the phone: Settings → Connect a watch, enter the 6-digit code. The watch gets a token once and never sees the Google password.
+
+## Admin
+
+`/admin` is visible to Google accounts listed in `ADMIN_EMAILS`. It shows live versus demo totals, what is owed to each charity, and the platform's 30%.

@@ -50,6 +50,15 @@ next-env.d.ts
 /android/app/build
 /android/.gradle
 /android/build
+/android/local.properties
 /ios/App/build
 /ios/App/Pods
 /ios/DerivedData
+**/google-services.json
+**/GoogleService-Info.plist
+
+# watch build outputs
+watch/**/.build/
+watch/**/.gradle/
+watch/**/build/
+watch/**/local.properties

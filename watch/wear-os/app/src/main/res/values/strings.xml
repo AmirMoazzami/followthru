@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FollowThru</string>
+
+    <!-- Shared -->
+    <string name="loading">Loading…</string>
+    <string name="retry">Retry</string>
+    <string name="back">Back</string>
+    <string name="done">Done</string>
+    <string name="error_network">Can\'t reach FollowThru. Check your connection and try again.</string>
+    <string name="error_unexpected">Something went wrong. Please try again.</string>
+
+    <!-- Pairing -->
+    <string name="pairing_title">Connect your watch</string>
+    <string name="pairing_getting_code">Getting a code…</string>
+    <string name="pairing_instructions">On your phone: FollowThru → Settings → Connect a watch</string>
+    <string name="pairing_waiting">Waiting for your phone…</string>
+    <string name="pairing_reconnecting">Reconnecting…</string>
+    <string name="pairing_success">You\'re connected</string>
+    <string name="pairing_success_named">Hi %1$s, you\'re connected</string>
+
+    <!-- Today -->
+    <string name="today_title">Today</string>
+    <string name="today_loading">Loading your bets…</string>
+    <string name="today_empty_title">No bet running</string>
+    <string name="today_empty_body">Put money on a goal and follow through.</string>
+    <string name="today_start_bet">Start a bet</string>
+    <string name="today_new_bet">New bet</string>
+    <string name="today_settings">Settings</string>
+    <string name="today_refresh_failed">Couldn\'t refresh. Tap to retry.</string>
+    <string name="challenge_day">Day %1$d/%2$d</string>
+    <string name="challenge_demo">Demo</string>
+    <string name="challenge_at_stake">at stake</string>
+    <string name="challenge_lost">%1$s lost</string>
+    <string name="challenge_pending_payment">Finish payment on your phone</string>
+    <string name="challenge_next">Next: %1$s</string>
+    <string name="challenge_due_in">in %1$s</string>
+    <string name="challenge_due_in_at">in %1$s · %2$s</string>
+    <string name="challenge_due_now">Due now</string>
+    <plurals name="challenge_lifelines">
+        <item quantity="one">%d lifeline left</item>
+        <item quantity="other">%d lifelines left</item>
+    </plurals>
+    <plurals name="challenge_streak">
+        <item quantity="one">%d-day streak</item>
+        <item quantity="other">%d-day streak</item>
+    </plurals>
+    <string name="task_due">Due %1$s</string>
+    <string name="task_done">Done</string>
+    <string name="task_late">Late</string>
+    <string name="task_overdue">Overdue</string>
+    <string name="task_missed">Missed</string>
+    <string name="task_excused">Excused</string>
+    <string name="task_penalty">−%1$s</string>
+
+    <!-- Check-in -->
+    <string name="checkin_title">Did you really do it?</string>
+    <string name="checkin_confirm">Confirm</string>
+    <string name="checkin_overdue_note">The late penalty was already taken. Check in before midnight to avoid a strike.</string>
+    <string name="checkin_sending">Checking in…</string>
+    <string name="checkin_task_missing">This task is no longer on today\'s list.</string>
+    <string name="checkin_done_title">Checked in</string>
+    <string name="checkin_late_title">Checked in late</string>
+
+    <!-- Coach -->
+    <string name="coach_title">Coach check-in</string>
+    <string name="coach_prompt">Tell your coach how today went.</string>
+    <string name="coach_speak">Speak or type</string>
+    <string name="coach_input_label">How did today go?</string>
+    <string name="coach_input_unavailable">Voice and keyboard input aren\'t available here. Pick a quick reply.</string>
+    <string name="coach_quick_title">Quick replies</string>
+    <string name="coach_quick_1">Did it. Felt good.</string>
+    <string name="coach_quick_2">Did it, but it was hard.</string>
+    <string name="coach_quick_3">Struggled today.</string>
+    <string name="coach_sending">Sending to your coach…</string>
+    <string name="coach_reply_title">Coach</string>
+    <string name="coach_you_said">You: %1$s</string>
+
+    <!-- Quick bet -->
+    <string name="bet_loading_options">Loading options…</string>
+    <string name="bet_pick_goal">Pick a goal</string>
+    <string name="bet_pick_days">How many days?</string>
+    <plurals name="bet_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="bet_pick_stake">How much?</string>
+    <string name="bet_pick_charity">If you fail, it goes to</string>
+    <string name="bet_default_charity">Default</string>
+    <string name="bet_confirm_title">Confirm your bet</string>
+    <string name="bet_start_tomorrow">Start tomorrow</string>
+    <string name="bet_starts_tomorrow">First day is tomorrow</string>
+    <string name="bet_starts_today">First day is today</string>
+    <string name="bet_place">Place bet</string>
+    <string name="bet_payment_demo">Demo money: nothing is charged.</string>
+    <string name="bet_payment_saved_card">Your saved card is charged now.</string>
+    <string name="bet_payment_phone">You\'ll finish paying on your phone.</string>
+    <string name="bet_incomplete">This bet is missing a choice. Start again.</string>
+    <string name="bet_start_over">Start over</string>
+    <string name="bet_placing">Placing your bet…</string>
+    <string name="bet_active_title">You\'re on the hook</string>
+    <string name="bet_needs_phone_title">Finish on your phone</string>
+    <string name="bet_sent_title">Bet sent</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_signed_in_as">Signed in as</string>
+    <string name="settings_unknown_user">FollowThru user</string>
+    <string name="settings_unpair">Unpair watch</string>
+    <string name="settings_unpairing">Unpairing…</string>
+    <string name="settings_unpair_confirm_title">Unpair this watch?</string>
+    <string name="settings_unpair_confirm_body">You\'ll need a new code from your phone to connect again.</string>
+    <string name="settings_remove_anyway">Remove from watch anyway</string>
+    <string name="settings_version">App version</string>
+    <string name="settings_server">Server</string>
+</resources>

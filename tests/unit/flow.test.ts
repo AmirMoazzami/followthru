@@ -132,7 +132,8 @@ describe("watch pairing and quick bets", () => {
     await confirmPairing(user.id, pairing.code);
     const confirmed = await pollPairing(pairing.pairingId, pairing.pollSecret);
     expect(confirmed.status).toBe("confirmed");
-    expect("token" in confirmed && confirmed.token.startsWith("ftw_")).toBe(true);
+    if (confirmed.status !== "confirmed") throw new Error("expected a confirmed pairing");
+    expect(confirmed.token.startsWith("ftw_")).toBe(true);
     await expect(pollPairing(pairing.pairingId, pairing.pollSecret)).rejects.toMatchObject({ status: 410 });
     await expect(pollPairing(pairing.pairingId, "wrong-secret-wrong-secret")).rejects.toMatchObject({ status: 404 });
   });

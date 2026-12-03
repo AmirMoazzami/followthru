@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FollowThru</string>
+    <string name="title_activity_main">FollowThru</string>
+    <string name="package_name">com.advizion.followthru</string>
+    <string name="custom_url_scheme">com.advizion.followthru</string>
+</resources>

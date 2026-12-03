@@ -10,6 +10,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Signed-in screens read the session, so they stream instead of prerendering.
+  // Validate instant navigation only on routes that opt in.
+  experimental: {
+    instantInsights: {
+      validationLevel: "manual-warning",
+    },
+  },
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite"],
   turbopack: {
