@@ -1,119 +1,134 @@
-# Claude Code handoff
+# Claude Code prompt: deploy FollowThru
 
-Paste this whole file into Claude Code on the Mac, with this FollowThru project open.
+Paste this whole file into Claude Code on the Mac, with the FollowThru repo open (`https://github.com/AmirMoazzami/followthru`).
 
-The product is already built. Do not rebuild it. Do the blocked steps below, then stop.
+The app is built. Do not rebuild it. Do not change the 70/30 split, the demo time machine, or `docs/watch-api.md`. Do not migrate AdVision customers. Do not commit secrets.
 
-## What was already done
+## Already done
 
-FollowThru is a Next.js app (port 4877). A person stakes money on a goal, checks in on promised tasks, and gets the stake back if they finish. Quit or fail and 70% of the forfeited amount is owed to the charity they chose. FollowThru keeps 30%. A late deadline forfeits a percent of the original stake immediately. Demo mode works with no keys and must keep working. Demo bets can jump the clock. Real bets cannot.
+- Code is on `main` at `https://github.com/AmirMoazzami/followthru`.
+- A clean checkout on the agent machine is `/agent/projects/followthru`.
+- Demo mode works with no keys: sample money, built-in coach, no card charge.
+- Stripe code creates PaymentIntents (not Products or Prices), saves a card for watch quick-bets, refunds, and checks the webhook signature. Files: `src/lib/server/stripe.ts`, `src/app/api/stripe/webhook/route.ts`.
+- Every Stripe object is tagged `metadata.app=followthru`, `metadata.category` (default `followthru`), `user_id`, `challenge_id`, and `kind` (`stake` or `refund`).
+- Google ID tokens are verified for three client IDs. AdVision login is Cognito. AdVision's Google OAuth client is for Google Ads. Do not reuse either.
 
-Already implemented and tested:
+## What could not be done here
 
-- Bet engine, Postgres schema (`migrations/001_init.sql`), sessions, coach, calendar feed, watch API (`docs/watch-api.md`).
-- Stripe code in `src/lib/server/stripe.ts` and `src/app/api/stripe/webhook/route.ts`. It creates PaymentIntents, saves a card for watch quick-bets, refunds, and verifies the webhook signature. It does **not** use Stripe Products or Prices. The amount is the stake in cents.
-- Every Stripe object is tagged `metadata.app=followthru` and `metadata.category` from `STRIPE_CATEGORY` (default `followthru`), plus `user_id`, `challenge_id`, and `kind` (`stake` or `refund`).
-- Google ID-token check in `src/lib/server/google.ts` for three audiences: `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID`.
-- Capacitor shells in `android/` and `ios/`, bundle id `com.advizion.followthru`. They load `CAP_SERVER_URL`. They do not bundle the server.
-- Wear OS in `watch/wear-os` (debug APK builds on Linux). Apple Watch sources in `watch/apple` (not compiled; this environment has no Xcode).
-- Unit tests and a Playwright bet flow pass. `npm test` and `npm run test:e2e`.
+No Stripe MCP is connected, and Advizion's live keys are in AWS Secrets Manager for `AmirMoazzami/advision_backend`. Nothing was created in Stripe: no webhook, no products, no keys copied. Google Cloud, Xcode, and the host secret values are also not available here. Do those steps below.
 
-## What this session could not do
+## Values to set
 
-Do these. They were blocked here.
+Put these on the host that runs the web app (Cursor secrets or the host environment). Never write them into git, never print them, never paste them into chat.
 
-1. **Push to GitHub.** `https://github.com/AmirMoazzami/followthru` exists, is public, and was empty when checked. The GitHub account on this Cursor connection has admin on that repo, but the tools are read-only and `git push` to github.com has no credentials (`could not read Username`). The code is on this agent's `main` branch, not on GitHub.
-2. **Stripe.** No Stripe MCP is connected in this session, and no Stripe secret is available here. Nothing was created in the Advizion Stripe account: no webhook, no products, no keys copied. Do not invent keys.
-3. **Google sign-in clients.** No Google Cloud access. AdVision's Google OAuth client is for Google Ads and must not be reused. AdVision user login is Cognito, not Google.
-4. **Read AdVision's live Stripe keys.** They are in AWS Secrets Manager for `AmirMoazzami/advision_backend`, not in git. This session cannot read Secrets Manager.
-5. **Xcode.** This machine is Linux. The iOS shell and the Apple Watch app were not signed or run.
-6. **Put secrets on the host.** Cursor's secret form is waiting on the user. Do not paste secrets into chat or into the repo.
-7. **Confirm publish.** The Cursor publish dialog for slug `followthru` is waiting on the user.
+The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts`. `DATABASE_URL` is set by the host when Postgres is attached. Do not invent one. `DATABASE_URL_UNPOOLED` is optional; migrations use it when set, otherwise `DATABASE_URL`.
 
-## Prompt
+### Required before real money and real sign-in
 
-You are finishing deployment of FollowThru. The app code is done. Link it. Do not change the 70/30 split, the demo time machine, the watch API, or AdVision's existing Stripe prices.
+| Name | Where it comes from | Notes |
+| --- | --- | --- |
+| `STRIPE_SECRET_KEY` | Existing Advizion Stripe account, secret key (`sk_live_...` or `sk_test_...` while testing) | Same account as AdVision. Do not create a second Stripe account. |
+| `STRIPE_PUBLISHABLE_KEY` | Same account, publishable key (`pk_live_...` or `pk_test_...`) | The server exposes this from `/api/config` only when the secret key is also set. |
+| `STRIPE_WEBHOOK_SECRET` | Signing secret of a **new** webhook, this app only | See Stripe steps. Do not reuse AdVision's webhook secret. |
+| `GOOGLE_WEB_CLIENT_ID` | New Google OAuth **web** client | Authorized JavaScript origins = the deployed site origin. |
+| `GOOGLE_IOS_CLIENT_ID` | New Google OAuth **iOS** client | Bundle id `com.advizion.followthru`. |
+| `GOOGLE_ANDROID_CLIENT_ID` | New Google OAuth **Android** client | Package `com.advizion.followthru` plus the app signing SHA-1. |
 
-### 1. Put the code on GitHub
+### Required for the parts they turn on
 
-The remote to update is `https://github.com/AmirMoazzami/followthru.git`. Work from this project directory.
+| Name | Where it comes from | If unset |
+| --- | --- | --- |
+| `STRIPE_CATEGORY` | You choose. Leave `followthru` | Defaults to `followthru`. This is the filter that keeps FollowThru out of AdVision's credit and subscription reports. |
+| `CRON_SECRET` | Generate a long random string | `/api/cron/tick` returns 404 until this is set. Penalties, strikes, reminders, and refund retries will not run. |
+| `ADMIN_EMAILS` | Comma-separated Google account emails | `/admin` stays closed. Demo accounts are never admins. |
+| `OPENAI_API_KEY` | OpenAI | Built-in coach is used. It still knows the user's bets and deadlines. |
+| `OPENAI_MODEL` | Optional. Default `gpt-5-mini` | Only used when `OPENAI_API_KEY` is set. |
+| `ANTHROPIC_API_KEY` | Anthropic | Used only when OpenAI is unset. |
+| `ANTHROPIC_MODEL` | Optional. Default `claude-haiku-4-5` | Only used when `ANTHROPIC_API_KEY` is set. |
+| `FCM_SERVICE_ACCOUNT_JSON` | Firebase service account JSON, one line | Android push is skipped. Local alarms in the phone app still schedule. |
+| `APNS_KEY_P8` | Contents of the Apple `.p8` auth key | iOS push is skipped. |
+| `APNS_KEY_ID` | Key id of that `.p8` | Required with `APNS_KEY_P8`. |
+| `APNS_TEAM_ID` | Apple developer team id | Required with `APNS_KEY_P8`. |
+| `APNS_BUNDLE_ID` | Optional. Default `com.advizion.followthru` | APNs topic. |
+| `APNS_PRODUCTION` | `true` for production APNs, otherwise sandbox | Default is sandbox. |
+| `DEMO_LOGIN` | `off` to hide "Try the demo" | Default is on. Leave it on until a real Google sign-in and a real PaymentIntent have both succeeded. |
 
-```bash
-git remote add github https://github.com/AmirMoazzami/followthru.git 2>/dev/null || true
-git fetch github
-git push -u github main
-```
+### Build-time only (not server secrets)
 
-If `github/main` already has an initial README commit and the push is rejected, merge that commit and push again. Do not force-push. Do not commit `.env` files, `google-services.json`, `GoogleService-Info.plist`, or key files.
+| Name | Where | Notes |
+| --- | --- | --- |
+| `CAP_SERVER_URL` | Shell, before `npx cap sync` | The deployed site URL. Android emulator talking to a computer: `http://10.0.2.2:4877`. |
+| `API_BASE_URL` | `watch/apple/FollowThruWatch/Info.plist` | Same deployed site, `https`. |
+| `followthruApiBaseUrl` | Wear OS Gradle property | `./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://<host>` |
 
-### 2. Stripe, same Advizion account, separate category
+Do not commit `google-services.json` or `GoogleService-Info.plist`.
 
-Use the existing Advizion Stripe account. Do not create a second Stripe account. Do not create Products or Prices. Do not reuse AdVision price IDs (`STRIPE_PRICE_ID_CREDITS`, `STRIPE_PRICE_ID_PREMIUM_MONTHLY`, or the v2 catalog prices in `advision_backend`). Those sell credits and subscriptions. FollowThru only creates PaymentIntents.
+## What you must do
 
-If a Stripe MCP or the Stripe CLI is available, do only this:
+### 1. Stripe, same Advizion account
 
-- Read the account so you know it is the Advizion account. Do not print the secret key.
-- Create one webhook endpoint whose URL is `https://<deployed-followthru-host>/api/stripe/webhook`.
-- Subscribe that endpoint only to `payment_intent.succeeded` and `payment_intent.payment_failed`.
-- Leave AdVision's existing webhook endpoints unchanged. Do not add FollowThru events to them.
-- Save the new endpoint's signing secret as `STRIPE_WEBHOOK_SECRET` in the host environment or Cursor secrets. Do not write it into a file in git.
-- Set `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from that same account.
-- Leave `STRIPE_CATEGORY` as `followthru`.
+Do not create Products or Prices. FollowThru charges a PaymentIntent for the stake in cents.
 
-The code already sends this metadata on customers, PaymentIntents, and refunds:
+Do not touch AdVision price IDs (`STRIPE_PRICE_ID_CREDITS`, `STRIPE_PRICE_ID_PREMIUM_MONTHLY`, or the v2 catalog prices in `advision_backend`).
 
-```text
-app=followthru
-category=followthru
-kind=stake | refund
-user_id=<followthru user id>
-challenge_id=<bet id>
-```
+1. Confirm the secret key belongs to the existing Advizion Stripe account.
+2. Create one webhook endpoint: `https://<deployed-host>/api/stripe/webhook`.
+3. Subscribe it only to `payment_intent.succeeded` and `payment_intent.payment_failed`.
+4. Leave every existing AdVision webhook unchanged.
+5. Store that endpoint's signing secret as `STRIPE_WEBHOOK_SECRET`.
+6. Set `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, and `STRIPE_CATEGORY=followthru`.
 
-In the Stripe dashboard, a filter on `metadata["app"]:"followthru"` is how this product stays out of AdVision's credit and subscription reports.
+In the Stripe dashboard, `metadata["app"]:"followthru"` is how this product is separated from AdVision.
 
-After the keys are set, prove both paths:
+Prove it:
 
-- With the keys unset, demo sign-in and a demo bet must still complete and must not call Stripe.
-- With the keys set, placing a bet must create a PaymentIntent with that metadata. A webhook with a bad signature must be rejected. A correctly signed `payment_intent.succeeded` must activate the bet.
+- With the keys unset, a demo bet completes and never calls Stripe.
+- With the keys set, a live bet creates a PaymentIntent with `app=followthru` and `category=followthru`.
+- A webhook with a bad signature is rejected.
+- A correctly signed `payment_intent.succeeded` whose amount matches the stake activates the bet.
 
-### 3. Google sign-in, three new clients
+### 2. Google sign-in, three new clients
 
-In Google Cloud, create three OAuth clients used only by FollowThru. Do not use AdVision's `GOOGLE_OAUTH_CLIENT_ID` (that is Google Ads). Do not request Ads scopes.
+In Google Cloud, create three OAuth clients used only by FollowThru. Do not use AdVision's `GOOGLE_OAUTH_CLIENT_ID`. Do not request Ads scopes. This app does not use a Google client secret.
 
-- Web client. Authorized JavaScript origins: the deployed origin. Env: `GOOGLE_WEB_CLIENT_ID`.
-- iOS client. Bundle id `com.advizion.followthru`. Env: `GOOGLE_IOS_CLIENT_ID`.
-- Android client. Package `com.advizion.followthru` plus the app signing SHA-1. Env: `GOOGLE_ANDROID_CLIENT_ID`.
+- Web: JavaScript origin is the deployed origin. `GOOGLE_WEB_CLIENT_ID`.
+- iOS: bundle id `com.advizion.followthru`. `GOOGLE_IOS_CLIENT_ID`.
+- Android: package `com.advizion.followthru` plus the signing SHA-1. `GOOGLE_ANDROID_CLIENT_ID`.
 
-Put the ids in the host environment. They are public client ids. Do not commit a client secret. This app verifies ID tokens. It does not use a Google client secret.
+### 3. Web host
 
-### 4. Other host values
+The app listens on port **4877**. Locally, `npm install` then `npm run dev`. With no keys, use **Try the demo**.
 
-Set these on the host when you have them. The app already runs without them.
+Production needs Postgres. Migrations in `migrations/` are additive and run after `next build` via `scripts/migrate.mjs`.
 
-| Name | Purpose |
-| --- | --- |
-| `CRON_SECRET` | `Authorization: Bearer` for `GET` or `POST /api/cron/tick`, about once a minute |
-| `ADMIN_EMAILS` | Comma-separated Google emails allowed on `/admin` |
-| `OPENAI_API_KEY` | Coach. If unset, the built-in coach is used |
-| `ANTHROPIC_API_KEY` | Coach if OpenAI is unset |
-| `FCM_SERVICE_ACCOUNT_JSON` | Android push |
-| `APNS_KEY_P8`, `APNS_KEY_ID`, `APNS_TEAM_ID` | Apple push |
-| `APNS_BUNDLE_ID` | Default `com.advizion.followthru` |
-| `APNS_PRODUCTION` | `true` for production APNs |
-| `DEMO_LOGIN` | `off` to hide demo sign-in once Google works |
-| `DATABASE_URL` | Set by the host when Postgres is attached. Do not invent one |
+Call `GET` or `POST /api/cron/tick` about once a minute with `Authorization: Bearer <CRON_SECRET>`.
 
-### 5. On the Mac, sign the native apps
+`/admin` is only for Google emails listed in `ADMIN_EMAILS`. It shows what is owed to each charity and the platform's 30%. The app records the ledger. It does not pay charities by itself.
 
-Xcode was not available where the app was written.
+If deploying through Cursor's publish dialog, the suggested name is `followthru`. Choose public if other people should open it. Add the values in Cursor's secret form. Do not paste them into chat.
+
+### 4. iPhone and Android
+
+On the Mac, after the site is live:
 
 ```bash
 CAP_SERVER_URL=https://<deployed-host> npx cap sync ios
 npx cap open ios
 ```
 
-In Xcode, select the Apple team and run the FollowThru scheme. Bundle id `com.advizion.followthru`.
+Sign and run bundle id `com.advizion.followthru` in Xcode with the Apple team.
+
+Android, with `ANDROID_HOME` set:
+
+```bash
+CAP_SERVER_URL=https://<deployed-host> npx cap sync android
+```
+
+The Capacitor CLI needs Node 24. The Next.js app runs on Node 22.
+
+### 5. Watches
+
+Apple Watch needs Xcode on the Mac:
 
 ```bash
 cd watch/apple
@@ -121,17 +136,21 @@ xcodegen generate
 open FollowThru.xcodeproj
 ```
 
-Set `API_BASE_URL` in `FollowThruWatch/Info.plist` to that same host. Sign `com.advizion.followthru.watch`.
+Set `API_BASE_URL` in `FollowThruWatch/Info.plist` to the deployed host. Sign `com.advizion.followthru.watch`.
 
-Wear OS, from `watch/wear-os`:
+Wear OS:
 
 ```bash
+cd watch/wear-os
 ./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://<deployed-host>
 ```
 
-### 6. Do not
+Application id `com.advizion.followthru` (same as the phone, so it can share a Play listing). The watch pairs with a 6-digit code from the phone: Settings, Connect a watch. The watch never sees the Google password.
 
-- Do not migrate AdVision customers into FollowThru.
-- Do not point AdVision's webhook at this app.
-- Do not store secrets in git, logs, or chat.
-- Do not turn off demo mode until a real Google sign-in and a real PaymentIntent have both succeeded.
+### 6. Stop when
+
+- Demo bet still works with keys unset.
+- Live PaymentIntent metadata is `app=followthru` and `category=followthru`.
+- The new webhook activates a paid bet and rejects a bad signature.
+- Google sign-in works on the web client.
+- `DEMO_LOGIN` is still on until that live payment and that Google sign-in have both succeeded.
