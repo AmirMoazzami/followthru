@@ -145,6 +145,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Shown until the shell itself can render, laid out like it so nothing jumps. */
+export function ShellFallback() {
+  return (
+    <div className="min-h-dvh bg-glow">
+      <div className="mx-auto min-h-dvh w-full max-w-lg px-4 pt-19 lg:border-x lg:border-border/60">
+        <ShellSkeleton />
+      </div>
+    </div>
+  );
+}
+
 function ShellSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading">
