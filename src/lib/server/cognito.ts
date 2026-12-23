@@ -134,6 +134,31 @@ export async function signIn(email: string, password: string): Promise<SignInPro
   return verifyIdToken(c, token);
 }
 
+/** Checks the password now and returns what removes the sign-in once the account itself is gone. */
+export async function passwordDeletion(email: string, password: string): Promise<() => Promise<void>> {
+  if (password === "") throw new HttpError(400, "Enter your password to delete your account.");
+  const c = config();
+  const res = await call<{ AuthenticationResult?: { AccessToken?: string } }>(c, "InitiateAuth", {
+    AuthFlow: "USER_PASSWORD_AUTH",
+    AuthParameters: { USERNAME: email, PASSWORD: password, SECRET_HASH: secretHash(c, email) },
+  }).catch((error: unknown) => {
+    // Not a 401: the app would take that for being signed out.
+    if (error instanceof CognitoError && error.code === "NotAuthorizedException") throw new HttpError(403, "That password isn't right.");
+    return friendly(error);
+  });
+  const token = res.AuthenticationResult?.AccessToken;
+  if (!token) throw new HttpError(403, "This account needs a step FollowThru doesn't support yet.");
+  return async () => {
+    const gone = await fetch(`https://cognito-idp.${c.region}.amazonaws.com/`, {
+      method: "POST",
+      headers: { "content-type": "application/x-amz-json-1.1", "x-amz-target": "AWSCognitoIdentityProviderService.DeleteUser" },
+      body: JSON.stringify({ AccessToken: token }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!gone.ok) throw new Error(`Cognito answered ${gone.status}`);
+  };
+}
+
 async function verifyIdToken(c: CognitoConfig, token: string): Promise<SignInProfile> {
   const issuer = `https://cognito-idp.${c.region}.amazonaws.com/${c.userPoolId}`;
   if (keys?.url !== issuer) keys = { url: issuer, get: createRemoteJWKSet(new URL(`${issuer}/.well-known/jwks.json`)) };

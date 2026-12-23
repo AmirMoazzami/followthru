@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, SectionTitle, Stat } from "@/components/app/bits";
+import { DeleteAccount } from "@/components/app/delete-account";
 import { CalendarSettings, DaySettings } from "@/components/app/day-settings";
 import { api, errorMessage } from "@/lib/client/api";
 import { useMe, useWatches } from "@/lib/client/hooks";
@@ -208,6 +209,8 @@ export function SettingsScreen() {
         {signingOut ? <Loader2 className="animate-spin" /> : <LogOut />}
         Sign out
       </Button>
+      <Link href="/privacy" className="block text-center text-sm text-muted-foreground underline">Privacy</Link>
+      <DeleteAccount hasPassword={user.hasPassword} />
     </div>
   );
 }

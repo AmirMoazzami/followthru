@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowRight, BellRing, HeartHandshake, ShieldCheck, Watch } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { SignInPanel } from "@/components/screens/sign-in";
@@ -130,6 +131,7 @@ export default function HomePage() {
       <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
         FollowThru by Advizion. Deposits are paid through Stripe and refunded when you finish. This is a commitment contract,
         not a prize draw: you only ever get your own money back.
+        <Link href="/privacy" className="mt-2 block underline">Privacy and deleting your account</Link>
       </footer>
     </div>
   );

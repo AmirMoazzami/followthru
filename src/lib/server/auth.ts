@@ -16,6 +16,8 @@ export interface User {
   name: string;
   avatarUrl: string | null;
   provider: "email" | "google" | "demo";
+  /** Can sign in with a password, whatever they used first. */
+  hasPassword: boolean;
   stripeCustomerId: string | null;
   stripePaymentMethodId: string | null;
   timezone: string;
@@ -35,6 +37,7 @@ type UserRow = {
   name: string;
   avatar_url: string | null;
   provider: string;
+  cognito_sub?: string | null;
   stripe_customer_id: string | null;
   stripe_payment_method_id: string | null;
   timezone: string;
@@ -48,6 +51,7 @@ export function mapUser(row: UserRow): User {
     name: row.name,
     avatarUrl: row.avatar_url,
     provider: row.provider === "demo" || row.provider === "email" ? row.provider : "google",
+    hasPassword: Boolean(row.cognito_sub),
     stripeCustomerId: row.stripe_customer_id,
     stripePaymentMethodId: row.stripe_payment_method_id,
     timezone: row.timezone,
@@ -62,6 +66,7 @@ export function userView(user: User): UserView {
     email: user.email,
     avatarUrl: user.avatarUrl,
     provider: user.provider,
+    hasPassword: user.hasPassword,
     timezone: user.timezone,
     paymentsLive: user.provider !== "demo" && stripeEnabled(),
     hasSavedCard: user.stripePaymentMethodId !== null,

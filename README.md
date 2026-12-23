@@ -156,6 +156,19 @@ In Xcode, pick your Apple team, then run the FollowThru scheme on a device or si
 
 There is no Firebase. Alarms for the next 7 days are scheduled on the device each time the app opens. iPhones can also get push straight from Apple (APNs). Android phones don't get server push, so news such as a failed payment waits in the app's inbox.
 
+## Publishing
+
+The site has to be live first: every app points at it. Then, with the same address everywhere:
+
+1. **Upload key (once).** `keytool -genkeypair -v -keystore ~/followthru-upload.jks -alias followthru -keyalg RSA -keysize 2048 -validity 10000`. Back the file and its password up. Then write `android/keystore.properties` (never committed) with `storeFile` (absolute path), `storePassword`, `keyAlias` and `keyPassword`.
+2. **Google Play, phone.** `CAP_SERVER_URL=https://… npx cap sync android && cd android && ./gradlew :app:bundleRelease`
+3. **Google Play, Wear OS.** `cd watch/wear-os && ./gradlew :app:bundleRelease -PfollowthruApiBaseUrl=https://…`
+4. **App Store.** `CAP_SERVER_URL=https://… npx cap sync ios`, open Xcode, pick the team, then Product → Archive → Distribute. The Apple Watch app is archived the same way.
+
+Raise `versionCode` in both `build.gradle` files, and the build number in Xcode, for every upload. The watch counts from 1000001.
+
+Both stores ask for a privacy policy address, a support contact, data-safety answers and a test account for the reviewer. People can delete their account under Settings; records of real payments stay, without a name or email.
+
 ## Watches
 
 - Wear OS: `watch/wear-os/README.md`

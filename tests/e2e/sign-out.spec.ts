@@ -23,3 +23,18 @@ test("signing out clears the account, so the next one starts fresh", async ({ pa
   await expect(page.getByLabel("What do you need to do?")).toBeVisible();
   await expect(page.getByText("Private errand")).toHaveCount(0);
 });
+
+test("deleting the account takes typing DELETE, then it is gone", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("demo-sign-in").click();
+  await expect(page.getByRole("heading", { name: "No active goal." })).toBeVisible();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Delete my account" }).click();
+  const remove = page.getByRole("button", { name: "Delete for good" });
+  await expect(remove).toBeDisabled();
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await remove.click();
+  await expect(page.getByTestId("demo-sign-in")).toBeVisible();
+  await page.goto("/today");
+  await expect(page.getByTestId("demo-sign-in")).toBeVisible();
+});

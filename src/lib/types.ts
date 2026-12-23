@@ -9,6 +9,7 @@ export interface UserView {
   email: string;
   avatarUrl: string | null;
   provider: "email" | "google" | "demo";
+  hasPassword: boolean;
   timezone: string;
   paymentsLive: boolean;
   hasSavedCard: boolean;
