@@ -153,8 +153,9 @@ Resources:
         MinimumHealthyPercent: 100
         MaximumPercent: 200
         DeploymentCircuitBreaker: { Enable: true, Rollback: true }
+      # The same two as the load balancer: it only reaches servers in its own zones.
       NetworkConfiguration:
-        AwsvpcConfiguration: { AssignPublicIp: ENABLED, Subnets: !Ref SubnetIds, SecurityGroups: [!Ref AppSecurityGroupId] }
+        AwsvpcConfiguration: { AssignPublicIp: ENABLED, Subnets: [!Select [0, !Ref SubnetIds], !Select [1, !Ref SubnetIds]], SecurityGroups: [!Ref AppSecurityGroupId] }
       LoadBalancers: [{ ContainerName: web, ContainerPort: 4877, TargetGroupArn: !Ref Targets }]
 
 Outputs:
