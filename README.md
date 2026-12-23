@@ -160,7 +160,7 @@ CAP_SERVER_URL=https://your-followthru-host npx cap sync ios
 npx cap open ios
 ```
 
-In Xcode, pick your Apple team, then run the FollowThru scheme on a device or simulator. The Apple Watch app is separate: `cd watch/apple && xcodegen generate && open FollowThru.xcodeproj`, set `API_BASE_URL` in `FollowThruWatch/Info.plist` to that same site, and sign `com.advizion.followthru.watch`.
+In Xcode, pick your Apple team for both targets (`App` and `FollowThruWatch`), then run the App scheme on a device or simulator. The watch app reads the site address from `API_BASE_URL` in `watch/apple/FollowThruWatch/Info.plist`.
 
 There is no Firebase. Alarms for the next 7 days are scheduled on the device each time the app opens. iPhones can also get push straight from Apple (APNs). Android phones don't get server push, so news such as a failed payment waits in the app's inbox.
 
@@ -171,7 +171,7 @@ The site has to be live first: every app points at it. Then, with the same addre
 1. **Upload key (once).** `keytool -genkeypair -v -keystore ~/followthru-upload.jks -alias followthru -keyalg RSA -keysize 2048 -validity 10000`. Back the file and its password up. Then write `android/keystore.properties` (never committed) with `storeFile` (absolute path), `storePassword`, `keyAlias` and `keyPassword`.
 2. **Google Play, phone.** `CAP_SERVER_URL=https://… npx cap sync android && cd android && ./gradlew :app:bundleRelease`
 3. **Google Play, Wear OS.** `cd watch/wear-os && ./gradlew :app:bundleRelease -PfollowthruApiBaseUrl=https://…`
-4. **App Store.** `CAP_SERVER_URL=https://… npx cap sync ios`, open Xcode, pick the team, then Product → Archive → Distribute. The Apple Watch app is archived the same way.
+4. **App Store.** `CAP_SERVER_URL=https://… npx cap sync ios`, open Xcode, pick the team, then Product → Archive → Distribute. The Apple Watch app is inside it: one archive covers both.
 
 Raise `versionCode` in both `build.gradle` files, and the build number in Xcode, for every upload. The watch counts from 1000001.
 

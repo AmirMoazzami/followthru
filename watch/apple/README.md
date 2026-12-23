@@ -6,14 +6,9 @@ The HTTP client, models, and pairing loop live in `Core` (`FollowThruCore`) and 
 
 ## Build
 
-Xcode on a Mac is required. This repo is developed on Linux, so the watch target is not compiled here.
+Xcode on a Mac is required. The watch app is a target in the iPhone project and ships inside the iPhone app, so one archive and one App Store listing cover both. Open `ios/App/App.xcodeproj` and pick the `FollowThruWatch` target. A new Swift file has to be added to that target.
 
-```bash
-cd watch/apple
-# With XcodeGen installed:
-xcodegen generate
-open FollowThru.xcodeproj
-```
+`project.yml` makes a project with only the watch app, for working on it alone (`xcodegen generate`).
 
 Set `API_BASE_URL` in `FollowThruWatch/Info.plist` to the deployed FollowThru site (https). The watch stores its session token in the keychain. It never sees the Google password: the phone confirms the 6-digit code under Settings → Connect a watch.
 

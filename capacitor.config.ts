@@ -30,6 +30,10 @@ const config: CapacitorConfig = {
       }
     : { androidScheme: "https" },
   plugins: {
+    // Only Google sign-in is used. The rest, Facebook's kit above all, stays out of the apps.
+    SocialLogin: {
+      providers: { google: true, facebook: false, apple: false, twitter: false },
+    },
     SplashScreen: {
       launchShowDuration: 400,
       backgroundColor: "#0A0A0B",
