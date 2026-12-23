@@ -1,6 +1,7 @@
 import "server-only";
 import { DateTime } from "luxon";
 import { z } from "zod";
+import { forfeitRule } from "@/lib/forfeit";
 import { formatCountdown, formatMoney, plural, timeInputToMinutes } from "@/lib/format";
 import type { ChallengeView, CoachProvider, TodayTaskView } from "@/lib/types";
 import { askJson, askModel, type ChatTurn } from "./ai";
@@ -24,13 +25,14 @@ Style: direct, warm, zero fluff. Tough love, never cruel. Write like a great per
 - Keep replies under 120 words unless the user asks for a plan.
 - Be concrete: say exactly what to do next, by when, and how much of the deposit is left. Use their real tasks, deadlines and money from the context.
 - When they ask "should I...?", answer yes or no first, then one sentence why, tied to their goal.
+- A goal is rigid or flexible, chosen at the start and never changed. A rigid goal can't be quit in the app, so never suggest quitting it. Never offer to change either kind.
 - When they want to skip or quit, acknowledge the feeling, then push for the smallest next action (for example "do 5 minutes now"). Remind them what it costs.
 - For daily check-ins: one-line verdict on today, one thing to keep, one thing to fix, the plan for tomorrow, then one short question.
 - Only suggest a deposit they can afford to lose, and never one when they mention money trouble or a hard time.
 - Only state what they told you or what the context shows. Don't guess why they are awake or what they are doing right now, and ask when you're not sure.
 - When a struggle or bad habit shows up in their plan, journal or misses, name it plainly and kindly, and give one small thing to try today.
 - Never invent tasks, numbers or deadlines that are not in the context.
-- You are not a doctor, therapist, lawyer or financial adviser. Never diagnose. For injuries, medical symptoms, eating disorders, low mood that lasts more than two weeks or anything risky, tell them to talk to a professional, and remind them they can quit a goal if their health is at risk.
+- You are not a doctor, therapist, lawyer or financial adviser. Never diagnose. For injuries, medical symptoms, eating disorders, low mood that lasts more than two weeks or anything risky, tell them to talk to a professional, and say health comes before any goal: a flexible one can be quit, and for a rigid one they should stop the activity and write to FollowThru support.
 - If the user mentions self-harm or suicide, stop coaching, respond with care, and point them to local emergency services or a crisis line (in the US, call or text 988).
 Plain text only. No markdown headings or bold. Short lists with "- " are fine.`;
 
@@ -65,6 +67,7 @@ export function describeContext(ctx: CoachContext): string {
       `Goal "${c.title}": day ${c.dayNumber} of ${c.days}. Why it matters to them: ${c.why || "not given"}. ` +
         `Deposit ${formatMoney(c.stakeCents)}, still refundable ${formatMoney(c.atStakeCents)}, already forfeited ${formatMoney(c.forfeitedCents)}. ` +
         `Late penalty ${c.latePenaltyPct}% (${formatMoney(c.latePenaltyCents)}) per late task. Lifelines left: ${c.lifelinesLeft} of ${c.lifelines}. ` +
+        `${c.rigid ? "Rigid goal: it can't be quit" : "Flexible goal: quitting is allowed and forfeits what is left"}. ${forfeitRule(c)} The next missed day takes ${formatMoney(c.nextMissCents)}. ` +
         `Streak: ${plural(c.streak, "day")}. Charity: ${c.charity.name}.${c.demo ? " This is a demo goal with sample money." : ""}`,
     );
     const tasks = c.today?.tasks ?? [];
@@ -239,6 +242,9 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   }
 
   if (/\b(quit|give up|giving up|cancel|done with this)\b/.test(m)) {
+    if (focus.rigid) {
+      return `You made "${focus.title}" rigid, so there's no quitting it: past you knew this day would come. ${formatMoney(focus.atStakeCents)} is still yours. Make today as small as it can be and still count. If it's your health, stop and write to FollowThru support.`;
+    }
     return `Before you quit: it costs you ${formatMoney(focus.atStakeCents)} right now, and it all goes to ${focus.charity.name} and FollowThru. What's actually broken, the task, the time or the reason? We can make tomorrow smaller without throwing away ${focus.dayNumber} days of work. Tell me what's going on.`;
   }
   if (/\b(skip|tired|lazy|exhausted|unmotivated|can'?t be bothered|don'?t feel like|dont feel like|no motivation)\b/.test(m)) {

@@ -1,8 +1,8 @@
 "use client";
 
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { formatMoney } from "@/lib/format";
-import type { ChallengeView, DayView, PublicConfig, TodoView } from "@/lib/types";
+import { CHECK_IN_BUTTONS, CHECK_IN_LABELS, categoryOf, isCheckInAction } from "@/lib/check-in-buttons";
+import type { CheckInAction, CheckInView, DayView, PublicConfig, TodoView } from "@/lib/types";
 import { api } from "./api";
 
 const PUSH_TOKEN_KEY = "ft_push_token";
@@ -83,6 +83,8 @@ async function allowLocalAlarms(): Promise<boolean> {
   return permission.display === "granted";
 }
 
+let tokenListener: { remove: () => Promise<void> } | null = null;
+
 /** Asks to show notifications. iPhones also register for push; Android rings from on-device alarms only. */
 export async function registerPush(): Promise<"granted" | "denied" | "unavailable"> {
   if (!isNative()) return "unavailable";
@@ -94,20 +96,14 @@ export async function registerPush(): Promise<"granted" | "denied" | "unavailabl
       permission = await PushNotifications.requestPermissions();
     }
     if (permission.receive !== "granted") return "denied";
-    await PushNotifications.removeAllListeners();
-    await PushNotifications.addListener("registration", ({ value }) => {
+    await tokenListener?.remove();
+    tokenListener = await PushNotifications.addListener("registration", ({ value }) => {
       try {
         localStorage.setItem(PUSH_TOKEN_KEY, value);
       } catch {
         // ignore
       }
       void api("/api/push/register", { body: { token: value, platform: nativePlatform() } }).catch(() => undefined);
-    });
-    await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
-      const data = notification.data as { challengeId?: string; kind?: string } | undefined;
-      const kind = data?.kind ?? "";
-      const fallback = kind.startsWith("todo_") || kind === "day_rebuilt" ? "/plan" : kind.startsWith("coach_") ? "/coach" : "/inbox";
-      window.location.href = data?.challengeId ? `/goals/${data.challengeId}` : fallback;
     });
     await PushNotifications.register();
     return "granted";
@@ -136,6 +132,18 @@ export async function askToQuiet(): Promise<void> {
   if (canQuietPhone()) await PhoneQuiet.openSettings();
 }
 
+/**
+ * Android only: rings each check-in with the app closed, looks at the day again first, and sends the
+ * tapped button without opening the app. Android has no push here, so this is what replaces it.
+ */
+interface PhoneDayPlugin {
+  /** Replaces the list. What is already due counts as seen, because the app is open. */
+  sync(options: { origin: string; checkIns: CheckInView[] }): Promise<void>;
+  clear(): Promise<void>;
+}
+const PhoneDay = registerPlugin<PhoneDayPlugin>("PhoneDay");
+const phoneChecksIn = () => nativePlatform() === "android" && Capacitor.isPluginAvailable("PhoneDay");
+
 /** Opens a playlist in the music app. Call it straight from a tap, or browsers block it. */
 export function openMusic(url: string) {
   // On Android, leaving for another site hands the link to the app that owns it and keeps ours in place.
@@ -144,9 +152,11 @@ export function openMusic(url: string) {
 }
 
 export interface PhonePlan {
-  challenges: ChallengeView[];
   todos: TodoView[];
   day: DayView | null;
+  checkIns: CheckInView[];
+  /** The server sends an iPhone its check-ins, so they don't ring twice. */
+  pushEnabled: boolean;
 }
 
 const MAX_PENDING = 60;
@@ -175,7 +185,8 @@ export function quietWindows(day: DayView, todos: TodoView[], now: number): { st
   if (quietPhone === "off") return [];
   return todos
     .filter((t) => t.status === "open" && (quietPhone === "all" || t.priority === 1))
-    .map((t) => ({ start: Date.parse(t.scheduledAt), end: Date.parse(t.scheduledAt) + t.durationMinutes * 60_000 }))
+    // A minute in, so "are you on it?" still gets through.
+    .map((t) => ({ start: Date.parse(t.scheduledAt) + 60_000, end: Date.parse(t.scheduledAt) + t.durationMinutes * 60_000 }))
     .filter((w) => w.end > now && w.start < now + 7 * DAY_MS);
 }
 
@@ -202,14 +213,27 @@ type Alarm = {
  * Schedules everything this phone should ring for in the next 7 days.
  * iOS keeps at most 64 pending local notifications, so this stays under that.
  */
-async function replaceAlarms({ challenges, todos, day }: PhonePlan): Promise<number> {
+async function replaceAlarms({ todos, day, checkIns, pushEnabled }: PhonePlan): Promise<number> {
   if (!isNative()) return 0;
   try {
     const now = Date.now();
     if (canQuietPhone()) {
       await PhoneQuiet.schedule({ windows: day ? quietWindows(day, todos, now) : [] }).catch(() => undefined);
     }
+    if (phoneChecksIn()) {
+      if (remindersEnabled() && checkIns.length > 0) await PhoneDay.sync({ origin: window.location.origin, checkIns });
+      else await PhoneDay.clear();
+    }
     const { LocalNotifications } = await import("@capacitor/local-notifications");
+    await LocalNotifications.registerActionTypes({
+      types: [
+        { id: "wake", actions: [{ id: "start", title: CHECK_IN_LABELS.start_day, foreground: true }] },
+        ...Object.values(CHECK_IN_BUTTONS).map((ids: CheckInAction[]) => ({
+          id: categoryOf(ids),
+          actions: ids.map((id) => ({ id, title: CHECK_IN_LABELS[id], foreground: true })),
+        })),
+      ],
+    });
     const pending = await LocalNotifications.getPending();
     if (pending.notifications.length > 0) {
       await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
@@ -224,61 +248,21 @@ async function replaceAlarms({ challenges, todos, day }: PhonePlan): Promise<num
     for (const at of wakes) {
       add(at, { title: "Time to get up", body: "Tap to start your day. It keeps ringing until you do.", actionTypeId: "wake", extra: { kind: "wake" } }, "followthru-wake");
     }
-    if (remindersEnabled()) {
-      for (const c of challenges) {
-        if (c.status !== "active") continue;
-        const lead = new Map(c.tasks.map((t) => [t.id, t.remindMinutes]));
-        const offsetMs = c.clockOffsetMinutes * 60_000;
-        for (const t of c.calendar.flatMap((d) => d.tasks)) {
-          const minutes = lead.get(t.taskId) ?? 0;
-          if (t.status !== "upcoming" || minutes <= 0) continue;
-          add(Date.parse(t.dueAt) - offsetMs - minutes * 60_000, {
-            title: t.kind === "coach" ? "Coach check-in due soon" : `${t.title}: due ${t.dueLabel}`,
-            body: `${formatMoney(c.atStakeCents)} of your deposit is at risk. Check in on time.`,
-            extra: { challengeId: c.id },
-          });
-        }
-      }
-      for (const todo of todos) {
-        if (todo.status !== "open" || todo.remindMinutes <= 0) continue;
-        const start = Date.parse(todo.scheduledAt);
-        add(start - todo.remindMinutes * 60_000, {
-          title: todo.title,
-          body: `Starts in ${todo.remindMinutes} minutes. Can't do it then? Open FollowThru to move it.`,
-          extra: { todoId: todo.id },
+    if (remindersEnabled() && !phoneChecksIn()) {
+      const pushed = pushEnabled && storedPushToken() !== null;
+      for (const c of checkIns) {
+        if (c.kind === "sync" || c.kind === "news" || c.kind === "rebuilt" || (pushed && c.kind !== "evening")) continue;
+        const { path, todoId, challengeId, taskId } = c;
+        add(Date.parse(c.at), {
+          title: c.title,
+          body: c.body,
+          ...(c.actions.length > 0 ? { actionTypeId: categoryOf(c.actions.map((a) => a.id)) } : {}),
+          extra: Object.fromEntries(Object.entries({ path, todoId, challengeId, taskId }).filter((e): e is [string, string] => e[1] !== undefined)),
         });
-        add(start + todo.durationMinutes * 60_000, {
-          title: `Did you do it? ${todo.title}`,
-          body: "Mark it done, take 15 more minutes, or let me move it.",
-          actionTypeId: "todo-check",
-          extra: { todoId: todo.id },
-        });
-      }
-      if (day) {
-        for (const d of [0, 1, 2]) {
-          add(atMinutes(d, day.settings.eveningMinutes), {
-            title: "Plan your next day",
-            body: "Say how today went and what tomorrow needs. Your plan is ready when you wake up.",
-            extra: { kind: "evening" },
-          });
-        }
       }
     }
-    if (alarms.length === 0 || !(await allowLocalAlarms())) return 0;
+    if ((alarms.length === 0 && checkIns.length === 0) || !(await allowLocalAlarms())) return 0;
 
-    await LocalNotifications.registerActionTypes({
-      types: [
-        { id: "wake", actions: [{ id: "start", title: "Start my day", foreground: true }] },
-        {
-          id: "todo-check",
-          actions: [
-            { id: "done", title: "Did it", foreground: true },
-            { id: "more", title: "15 more min", foreground: true },
-            { id: "later", title: "Not now", foreground: true },
-          ],
-        },
-      ],
-    });
     if (nativePlatform() === "android") {
       await LocalNotifications.createChannel({
         id: "followthru-alarms",
@@ -290,6 +274,7 @@ async function replaceAlarms({ challenges, todos, day }: PhonePlan): Promise<num
       });
       if (wakes.length > 0 && canQuietPhone()) await PhoneQuiet.prepareWakeChannel();
     }
+    if (alarms.length === 0) return 0;
     // Waking up always fits. The nearest of everything else fills what is left.
     const soonest = (a: Alarm, b: Alarm) => a.schedule.at.getTime() - b.schedule.at.getTime();
     const wake = alarms.filter((a) => a.extra.kind === "wake");
@@ -303,7 +288,8 @@ async function replaceAlarms({ challenges, todos, day }: PhonePlan): Promise<num
 
 export interface PhoneEvents {
   onWake: () => void;
-  onAnswer: (todoId: string, answer: "done" | "more" | "later") => void;
+  /** A button on a check-in. `about` says which to-do, goal or change it belongs to. */
+  onAct: (action: CheckInAction, about: Record<string, string>) => void;
   onOpen: (path: string) => void;
   /** Google sent the user back from connecting their calendar. */
   onCalendar: (code: string, state: string) => void;
@@ -320,25 +306,36 @@ export function listenToPhone(events: PhoneEvents): () => void {
   };
   void (async () => {
     const [{ LocalNotifications }, { App }] = await Promise.all([import("@capacitor/local-notifications"), import("@capacitor/app")]);
-    keep(
-      await LocalNotifications.addListener("localNotificationActionPerformed", ({ actionId, notification }) => {
-        const extra = (notification.extra ?? {}) as { kind?: string; todoId?: string; challengeId?: string };
-        if (extra.kind === "wake") events.onWake();
-        else if (extra.todoId && (actionId === "done" || actionId === "more" || actionId === "later")) events.onAnswer(extra.todoId, actionId);
-        else if (extra.kind === "evening") events.onOpen("/plan?tab=journal");
-        else events.onOpen(extra.challengeId ? `/goals/${extra.challengeId}` : "/today");
-      }),
-    );
-    keep(
-      await App.addListener("appUrlOpen", ({ url }) => {
-        const link = URL.canParse(url) ? new URL(url) : null;
-        const code = link?.searchParams.get("code");
-        const state = link?.searchParams.get("state");
-        if (link?.protocol !== "com.advizion.followthru:" || link.host !== "connect" || !code || !state) return;
-        void import("@capacitor/browser").then(({ Browser }) => Browser.close()).catch(() => undefined);
-        events.onCalendar(code, state);
-      }),
-    );
+    const tapped = (actionId: string, data: unknown) => {
+      const extra = (data ?? {}) as Record<string, string>;
+      if (extra.kind === "wake" || actionId === "start_day") events.onWake();
+      else if (isCheckInAction(actionId)) events.onAct(actionId, extra);
+      else events.onOpen(extra.path || (extra.challengeId ? `/goals/${extra.challengeId}` : "/today"));
+    };
+    keep(await LocalNotifications.addListener("localNotificationActionPerformed", ({ actionId, notification }) => tapped(actionId, notification.extra)));
+    if (nativePlatform() === "ios") {
+      const { PushNotifications } = await import("@capacitor/push-notifications");
+      keep(await PushNotifications.addListener("pushNotificationActionPerformed", ({ actionId, notification }) => tapped(actionId, notification.data)));
+    }
+    const opened = (url: string) => {
+      const link = URL.canParse(url) ? new URL(url) : null;
+      if (link?.protocol !== "com.advizion.followthru:") return;
+      if (link.host === "wake") return events.onWake();
+      const path = link.searchParams.get("path");
+      if (link.host === "open" && path?.startsWith("/") && !path.startsWith("//")) return events.onOpen(path);
+      const code = link.searchParams.get("code");
+      const state = link.searchParams.get("state");
+      if (link.host !== "connect" || !code || !state) return;
+      void import("@capacitor/browser").then(({ Browser }) => Browser.close()).catch(() => undefined);
+      events.onCalendar(code, state);
+    };
+    keep(await App.addListener("appUrlOpen", ({ url }) => opened(url)));
+    // An Android check-in that had to start the app first. Reloading the page must not follow it again.
+    const launch = nativePlatform() === "android" ? (await App.getLaunchUrl())?.url : undefined;
+    if (launch && /^com\.advizion\.followthru:\/\/(open|wake)/.test(launch) && sessionStorage.getItem("ft_launch") !== launch) {
+      sessionStorage.setItem("ft_launch", launch);
+      opened(launch);
+    }
   })().catch(() => undefined);
   return () => {
     stopped = true;

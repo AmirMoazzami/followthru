@@ -2,50 +2,46 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Check, Clock, Loader2, Moon, Music, Shuffle, Sunrise } from "lucide-react";
+import { AlarmClock, Check, Clock, HandCoins, Loader2, Moon, Music, Play, Shuffle, Sunrise, Undo2 } from "lucide-react";
 import { toast } from "sonner";
-import { mutate } from "swr";
+import { act, refreshDay, type About } from "@/components/app/check-ins";
 import { Button } from "@/components/ui/button";
 import { api, errorMessage } from "@/lib/client/api";
-import { useDay, useMe, useTodos } from "@/lib/client/hooks";
+import { useChallenges, useCheckIns, useDay, useMe, useTodos } from "@/lib/client/hooks";
 import { haptic, openMusic } from "@/lib/client/native";
 import { clockLabel, dateKey, timeKey, useNow } from "@/lib/client/plan";
 import { isNight } from "@/lib/plan-hours";
-import { plural, timeInputToMinutes } from "@/lib/format";
-import type { DayStartResult, TodoView } from "@/lib/types";
+import { formatMoney, plural, timeInputToMinutes } from "@/lib/format";
+import type { CheckInAction, DayStartResult } from "@/lib/types";
 
 /** Lays out today from this moment and says what comes first. */
 export async function beginDay(): Promise<void> {
   try {
-    const { today, carried } = await api<DayStartResult>("/api/day/start", { method: "POST" });
+    const { today, carried, goal } = await api<DayStartResult>("/api/day/start", { method: "POST" });
     void haptic("success");
-    toast.success(today.length === 0 ? "Your day is on" : `First up: ${today[0].title}`, {
-      description:
-        today.length === 0
-          ? "Nothing is planned yet. Tell FollowThru what you need to do."
-          : `${plural(today.length, "thing")} today${carried > 0 ? `, ${carried} carried over` : ""}.`,
-    });
+    const things = today.length === 0 ? "" : `${plural(today.length, "thing")} today${carried > 0 ? `, ${carried} carried over` : ""}.`;
+    if (goal) {
+      toast.success(`Your goal first: ${goal.title}`, { description: `By ${goal.dueLabel}, ${formatMoney(goal.atStakeCents)} on it. ${things}`.trim() });
+    } else {
+      toast.success(today.length === 0 ? "Your day is on" : `First up: ${today[0].title}`, {
+        description: things || "Nothing is planned yet. Tell FollowThru what you need to do.",
+      });
+    }
   } catch (error) {
     toast.error(errorMessage(error));
   }
-  await Promise.all([mutate("/api/day"), mutate("/api/todos")]);
+  await refreshDay();
 }
 
-export async function answerTodo(todo: Pick<TodoView, "id">, answer: "done" | "more" | "later"): Promise<void> {
-  try {
-    await api(`/api/todos/${todo.id}/answer`, { body: { answer } });
-    void haptic(answer === "done" ? "success" : "light");
-  } catch (error) {
-    toast.error(errorMessage(error));
-  }
-  await mutate("/api/todos");
-}
+const GOAL_FIRST_MS = 60 * 60_000;
 
 /** The one thing to look at: start the day, what is on now, or plan tomorrow. */
 export function DayCard() {
   const { data: me } = useMe();
   const { data: day } = useDay();
   const { data: plan } = useTodos();
+  const { data: goals } = useChallenges();
+  const { data: asks } = useCheckIns();
   const now = useNow();
   const [busy, setBusy] = useState<string | null>(null);
   if (!me || !day || !plan) return null;
@@ -82,30 +78,94 @@ export function DayCard() {
   }
 
   const today = dateKey(now, timezone);
-  const current = plan.todos
-    .filter((t) => t.status === "open" && Date.parse(t.scheduledAt) <= now && dateKey(Date.parse(t.scheduledAt), timezone) === today)
-    .sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))[0];
-  if (current) {
-    const end = Date.parse(current.scheduledAt) + current.durationMinutes * 60_000;
+  const tap = (action: CheckInAction, about: About) => () => run(action, () => act(about, action));
+  const button = (action: CheckInAction, label: string, about: About, idle: React.ReactNode, main = false) => (
+    <Button key={action} className="h-auto min-h-11 whitespace-normal" variant={main ? "default" : "secondary"} disabled={busy !== null} onClick={tap(action, about)}>
+      {icon(action, idle)} {label}
+    </Button>
+  );
+
+  // Money comes before to-dos: a late task that still counts, or a deadline within the hour.
+  const goal = (goals?.live ?? [])
+    .filter((c) => c.status === "active")
+    .flatMap((c) => (c.today?.tasks ?? []).filter((t) => t.kind === "task").map((t) => ({ c, t, due: Date.parse(t.dueAt) - c.clockOffsetMinutes * 60_000 })))
+    .filter(({ t, due }) => t.status === "overdue" || (t.status === "upcoming" && due - now < GOAL_FIRST_MS))
+    .sort((a, b) => a.due - b.due)[0];
+  const goalCard = goal && (
+    <section className="rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/40" aria-label="Your goal first">
+      <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+        <HandCoins className="size-3.5" /> Your goal first · {formatMoney(goal.c.atStakeCents)} on it
+      </p>
+      <p className="mt-1 text-lg font-semibold break-words">{goal.t.title}</p>
+      <p className="text-sm text-muted-foreground">
+        {goal.t.status === "overdue" ? "The deadline passed. It still saves the day if you check in before midnight." : `Due at ${goal.t.dueLabel}.`}
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {button("done", "Did it", { challengeId: goal.c.id, taskId: goal.t.id }, <Check />, true)}
+        {button("snooze", "Snooze 10 min", { challengeId: goal.c.id, taskId: goal.t.id }, <AlarmClock />)}
+      </div>
+    </section>
+  );
+
+  const rebuilt = asks?.checkIns.find((c) => c.kind === "rebuilt" && c.actions[0]?.id === "keep");
+  const rebuiltCard = rebuilt && (
+    <section className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-border" aria-label="Rearranged">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium">{rebuilt.title}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{rebuilt.body}</p>
+      </div>
+      {button("keep", "Keep my times", { rebuildId: rebuilt.rebuildId }, <Undo2 />)}
+    </section>
+  );
+
+  const open = plan.todos.filter((t) => t.status === "open" && dateKey(Date.parse(t.scheduledAt), timezone) === today);
+  const current = open.filter((t) => Date.parse(t.scheduledAt) <= now).sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))[0];
+  const snoozed = open.find((t) => t.snoozedCount > 0 && Date.parse(t.scheduledAt) > now);
+  if (current || snoozed) {
+    const todo = (current ?? snoozed)!;
+    const about = { todoId: todo.id };
+    const end = Date.parse(todo.scheduledAt) + todo.durationMinutes * 60_000;
     const over = end <= now;
+    const waiting = !over && !todo.startedAt;
+    const status = !current
+      ? `Snoozed until ${clockLabel(Date.parse(todo.scheduledAt), timezone)}`
+      : over
+        ? `Time was up at ${clockLabel(end, timezone)}`
+        : `Now, until ${clockLabel(end, timezone)}`;
     return (
-      <section className="rounded-2xl bg-card p-4 ring-1 ring-primary/40" aria-label="Your day">
-        <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
-          <Clock className="size-3.5" /> {over ? `Time was up at ${clockLabel(end, timezone)}` : `Now, until ${clockLabel(end, timezone)}`}
-        </p>
-        <p className="mt-1 text-lg font-semibold break-words">{over ? `Did you do it? ${current.title}` : current.title}</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <Button className="h-11" disabled={busy !== null} onClick={() => run("done", () => answerTodo(current, "done"))}>
-            {icon("done", <Check />)} Did it
-          </Button>
-          <Button className="h-11" variant="secondary" disabled={busy !== null} onClick={() => run("more", () => answerTodo(current, "more"))}>
-            {icon("more", null)} 15 more min
-          </Button>
-          <Button className="h-11" variant="secondary" disabled={busy !== null} onClick={() => run("later", () => answerTodo(current, "later"))}>
-            {icon("later", <Shuffle />)} Not now
-          </Button>
-        </div>
-      </section>
+      <div className="space-y-3">
+        {goalCard}
+        <section className="rounded-2xl bg-card p-4 ring-1 ring-primary/40" aria-label="Your day">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-primary">
+            <Clock className="size-3.5" /> {status}
+          </p>
+          <p className="mt-1 text-lg font-semibold break-words">{over ? `Did you do it? ${todo.title}` : todo.title}</p>
+          {waiting && <p className="text-sm text-muted-foreground">{todo.snoozedCount > 0 ? "Ready to continue your day?" : "Are you on it?"}</p>}
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {waiting
+              ? [
+                  button("on_it", todo.snoozedCount > 0 ? "I'm ready" : "I'm on it", about, <Play />, true),
+                  button("snooze", "Snooze 15 min", about, null),
+                  button("later", "Can't now", about, <Shuffle />),
+                ]
+              : [
+                  button("done", "Did it", about, <Check />, true),
+                  button("more", "15 more min", about, null),
+                  button("later", "Not now", about, <Shuffle />),
+                ]}
+          </div>
+        </section>
+        {rebuiltCard}
+      </div>
+    );
+  }
+
+  if (goalCard || rebuiltCard) {
+    return (
+      <div className="space-y-3">
+        {goalCard}
+        {rebuiltCard}
+      </div>
     );
   }
 

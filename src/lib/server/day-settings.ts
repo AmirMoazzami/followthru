@@ -30,6 +30,7 @@ export const daySettingsSchema = z
     sleepMinutes: minuteOfDay,
     eveningMinutes: minuteOfDay,
     autoReplan: z.boolean(),
+    checkIns: z.boolean(),
     wakeAlarm: z.boolean(),
     wakeMusicUrl: musicUrl,
     quietPhone: z.enum(["off", "high", "all"]),
@@ -41,6 +42,7 @@ type Row = {
   sleep_minutes: number;
   evening_minutes: number;
   auto_replan: boolean;
+  check_ins: boolean;
   wake_alarm: boolean;
   wake_music_url: string;
   quiet_phone: string;
@@ -54,6 +56,7 @@ export async function getDaySettings(userId: string): Promise<DaySettingsView> {
     sleepMinutes: r.sleep_minutes,
     eveningMinutes: r.evening_minutes,
     autoReplan: r.auto_replan,
+    checkIns: r.check_ins,
     wakeAlarm: r.wake_alarm,
     wakeMusicUrl: r.wake_music_url,
     quietPhone: r.quiet_phone === "high" || r.quiet_phone === "all" ? r.quiet_phone : "off",
@@ -67,8 +70,8 @@ export async function updateDaySettings(userId: string, input: z.infer<typeof da
   }
   await sql(
     `update day_settings set wake_minutes = $2, sleep_minutes = $3, evening_minutes = $4, auto_replan = $5,
-            wake_alarm = $6, wake_music_url = $7, quiet_phone = $8 where user_id = $1`,
-    [userId, next.wakeMinutes, next.sleepMinutes, next.eveningMinutes, next.autoReplan, next.wakeAlarm, next.wakeMusicUrl, next.quietPhone],
+            wake_alarm = $6, wake_music_url = $7, quiet_phone = $8, check_ins = $9 where user_id = $1`,
+    [userId, next.wakeMinutes, next.sleepMinutes, next.eveningMinutes, next.autoReplan, next.wakeAlarm, next.wakeMusicUrl, next.quietPhone, next.checkIns],
   );
   return next;
 }

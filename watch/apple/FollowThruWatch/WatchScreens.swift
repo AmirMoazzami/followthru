@@ -48,21 +48,10 @@ struct TodayView: View {
             if let banner = model.banner {
                 Text(banner).font(.caption2).foregroundStyle(volt)
             }
-            if let day = model.day {
-                if !day.started {
-                    Button("Start my day") { Task { await model.startDay() } }
-                        .foregroundStyle(volt)
-                        .disabled(model.busy)
-                }
-                ForEach(day.todos) { todo in
-                    Button { model.route = .todo(id: todo.id) } label: {
-                        VStack(alignment: .leading) {
-                            Text(todo.title)
-                            Text(todo.timeLabel).font(.caption2).foregroundStyle(todo.priority == 1 ? warning : muted)
-                        }
-                    }
-                }
-                Button("Tell FollowThru") { model.route = .talk }
+            if let day = model.day, !day.started {
+                Button("Start my day") { Task { await model.startDay() } }
+                    .foregroundStyle(volt)
+                    .disabled(model.busy)
             }
             if model.today?.challenges.isEmpty != false && model.today != nil {
                 Text("No active goal").font(.headline)
@@ -70,7 +59,8 @@ struct TodayView: View {
                     .font(.caption2)
                     .foregroundStyle(muted)
             }
-            ForEach(model.today?.challenges ?? []) { challenge in
+            // The most money first, and goals before to-dos.
+            ForEach((model.today?.challenges ?? []).sorted { $0.atStakeCents > $1.atStakeCents }) { challenge in
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(challenge.title).font(.headline)
@@ -112,6 +102,17 @@ struct TodayView: View {
                     }
                 }
             }
+            if let day = model.day {
+                ForEach(day.todos) { todo in
+                    Button { model.route = .todo(id: todo.id) } label: {
+                        VStack(alignment: .leading) {
+                            Text(todo.title)
+                            Text(todo.timeLabel).font(.caption2).foregroundStyle(todo.priority == 1 ? warning : muted)
+                        }
+                    }
+                }
+                Button("Tell FollowThru") { model.route = .talk }
+            }
             Button("New goal") {
                 model.route = .bet
                 Task { await model.loadOptions() }
@@ -150,17 +151,20 @@ struct TodoView: View {
     let id: String
 
     var body: some View {
+        let todo = model.day?.todos.first { $0.id == id }
+        // Until it is started or over, the question is whether to begin.
+        let waiting = todo.map { $0.onIt != true && $0.endAt > Date() } ?? false
         List {
-            Text(model.day?.todos.first { $0.id == id }?.title ?? "This one is no longer on today's list.").font(.headline)
-            if model.day?.todos.contains(where: { $0.id == id }) == true {
-                Button("Did it") { Task { await model.answer(id, .done) } }
-                Button("15 more min") { Task { await model.answer(id, .more) } }
-                Button("Not now") { Task { await model.answer(id, .later) } }
+            Text(todo?.title ?? "This one is no longer on today's list.").font(.headline)
+            if todo != nil {
+                ForEach(waiting ? [DayAction.onIt, .snooze, .done, .later] : [.done, .more, .later], id: \.self) { action in
+                    Button(action.label) { Task { await model.act(DayAct(action: action, todoId: id)) } }
+                }
             }
             Button("Back") { model.route = .today }
         }
         .disabled(model.busy)
-        .navigationTitle("Did you do it?")
+        .navigationTitle(waiting ? "Are you on it?" : "Did you do it?")
     }
 }
 

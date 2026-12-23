@@ -74,3 +74,27 @@ test("reminds before a to-do starts and moves it from the reminder", async ({ pa
   await page.getByRole("button", { name: "Can't now" }).last().click();
   await expect(page.getByTestId("todo")).toContainText("2:30 PM – 3:00 PM");
 });
+
+test("asks if I'm on it, snoozes, and asks again if I'm ready to continue", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("demo-sign-in").click();
+  await expect(page.getByRole("heading", { name: "No active goal." })).toBeVisible();
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByLabel("What do you need to do?").fill("Sort the mail 30 min");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByTestId("todo")).toContainText("Sort the mail");
+  await page.goto("/today");
+  await page.getByRole("button", { name: "Start my day" }).click();
+  const day = page.getByRole("region", { name: "Your day" });
+  // The next free time can be up to five minutes away.
+  await page.clock.install({ time: Date.now() + 6 * 60_000 });
+  await page.reload();
+  await expect(day).toContainText("Are you on it?");
+  await day.getByRole("button", { name: "Snooze 15 min" }).click();
+  await expect(page.getByText(/Snoozed. I'll check back at/)).toBeVisible();
+  await page.clock.setFixedTime(Date.now() + 25 * 60_000);
+  await page.reload();
+  await expect(day).toContainText("Ready to continue your day?");
+  await day.getByRole("button", { name: "I'm ready" }).click();
+  await expect(page.getByText(/You're on: Sort the mail until/)).toBeVisible();
+});

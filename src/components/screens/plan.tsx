@@ -11,7 +11,7 @@ import { DayCounter } from "@/components/app/day-counter";
 import { Journal } from "@/components/app/journal";
 import { Notes } from "@/components/app/notes";
 import { TaskStatusIcon } from "@/components/app/status";
-import { completeTodo, postponeTodo, skipCurrentReminder } from "@/components/app/todo-reminders";
+import { completeTodo, postponeTodo } from "@/components/app/check-ins";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
@@ -100,7 +100,6 @@ function AddTodo({ today, onAdded }: { today: string; onAdded: () => Promise<unk
       const res = await api<{ todo: TodoView; moved: number }>("/api/todos", {
         body: { ...rest, title: parsed.title, remindMinutes: remind, ...(startMinutes === null ? {} : { startMinutes, fixed }) },
       });
-      skipCurrentReminder(res.todo);
       void haptic("light");
       if (res.moved > 0) toast.success("Added", { description: `${plural(res.moved, "lower priority to-do")} moved to make room.` });
       setText("");
@@ -393,9 +392,6 @@ function Todos() {
             Today
           </SectionTitle>
           <ul className="space-y-2" aria-label="Today">
-            {pending.filter((t) => dayOf(t) === today).map((t) => (
-              <TodoRow key={t.id} todo={t} timezone={timezone} now={now} onMove={() => { setActive(t); setOpen(true); }} />
-            ))}
             {betTasks.map(({ bet, task }) => (
               <li key={task.id}>
                 <Link href={`/goals/${bet.id}`} className="flex items-center gap-3 rounded-xl bg-primary/5 px-3 py-2.5 ring-1 ring-primary/25">
@@ -406,6 +402,9 @@ function Todos() {
                   </span>
                 </Link>
               </li>
+            ))}
+            {pending.filter((t) => dayOf(t) === today).map((t) => (
+              <TodoRow key={t.id} todo={t} timezone={timezone} now={now} onMove={() => { setActive(t); setOpen(true); }} />
             ))}
           </ul>
         </section>

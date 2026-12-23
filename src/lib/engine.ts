@@ -1,5 +1,8 @@
 import { DateTime } from "luxon";
 import { PLATFORM_FEE_PERCENT } from "./catalog";
+import { missedDayCents, type ForfeitPlan } from "./forfeit";
+
+export type { ForfeitPlan };
 
 export type TaskKind = "task" | "coach";
 export type DayRowStatus = "done" | "late" | "overdue" | "missed" | "excused";
@@ -22,6 +25,13 @@ export interface EngineChallenge {
   latePenaltyPct: number;
   lifelines: number;
   forfeitedCents: number;
+  forfeitPlan: ForfeitPlan;
+  /** "steps": how many missed days it takes to lose everything. */
+  forfeitSteps: number;
+  /** "daily": the share of the deposit each missed day takes. */
+  forfeitPct: number;
+  /** Days that already took their share. */
+  takenDates: string[];
   activatedAt: string | null;
   clockOffsetMinutes: number;
 }
@@ -48,6 +58,7 @@ export type EngineAction =
   | { type: "excuse"; taskId: string; localDate: string }
   | { type: "overdue"; taskId: string; localDate: string; penaltyCents: number }
   | { type: "missed"; taskId: string; localDate: string; strikes: number }
+  | { type: "take"; localDate: string; amountCents: number; strikes: number }
   | { type: "fail"; reason: "strikes" | "drained"; remainingCents: number }
   | { type: "complete"; remainingCents: number };
 
@@ -60,6 +71,11 @@ export function splitForfeit(amountCents: number) {
 
 export function latePenaltyCents(c: Pick<EngineChallenge, "stakeCents" | "latePenaltyPct">) {
   return Math.round((c.stakeCents * c.latePenaltyPct) / 100);
+}
+
+/** A strike is a missed day, however many tasks were missed on it. */
+export function countStrikes(taskDays: Pick<EngineTaskDay, "status" | "localDate">[]): number {
+  return new Set(taskDays.filter((r) => r.status === "missed").map((r) => r.localDate)).size;
 }
 
 export function effectiveNow(
@@ -119,7 +135,7 @@ function indexRows(taskDays: EngineTaskDay[]) {
 
 /**
  * Works out everything that should have happened to an active bet by `realNow`:
- * excused deadlines, late penalties, missed days (strikes), failure and completion.
+ * excused deadlines, late penalties, missed days (strikes) and what they take, failure and completion.
  * Pure: the caller persists the returned actions in order.
  */
 export function evaluateChallenge(
@@ -136,12 +152,13 @@ export function evaluateChallenge(
   const penalty = latePenaltyCents(c);
   const actions: EngineAction[] = [];
   let remaining = c.stakeCents - c.forfeitedCents;
-  let strikes = taskDays.filter((r) => r.status === "missed").length;
+  let strikes = 0;
   const lastIndex = Math.min(dayIndexAt(c, now), c.days - 1);
 
   for (let d = 0; d <= lastIndex; d++) {
     const date = dateForDay(c, d);
     const endOfDay = endOfDayFor(c, date);
+    let missedToday = false;
     for (const task of sorted) {
       if (!taskAppliesOn(task, date, c.timezone)) continue;
       const row = rows.get(rowKey(task.id, date));
@@ -151,6 +168,10 @@ export function evaluateChallenge(
         continue;
       }
       let status = row?.status;
+      if (status === "missed" && !missedToday) {
+        missedToday = true;
+        strikes += 1;
+      }
       if (status === "done" || status === "late" || status === "missed" || status === "excused") continue;
       if (!row && now >= deadline) {
         const charged = Math.min(penalty, Math.max(remaining, 0));
@@ -159,15 +180,24 @@ export function evaluateChallenge(
         status = "overdue";
       }
       if (status === "overdue" && now >= endOfDay) {
-        strikes += 1;
+        if (!missedToday) strikes += 1;
+        missedToday = true;
         actions.push({ type: "missed", taskId: task.id, localDate: date, strikes });
+      }
+    }
+    const lost = strikes > c.lifelines && (c.forfeitPlan === "all" || (c.forfeitPlan === "steps" && strikes >= c.lifelines + c.forfeitSteps));
+    if (missedToday && !lost && !c.takenDates.includes(date)) {
+      const amountCents = Math.min(missedDayCents(c, strikes), Math.max(remaining, 0));
+      if (amountCents > 0) {
+        remaining -= amountCents;
+        actions.push({ type: "take", localDate: date, amountCents, strikes });
       }
     }
     if (c.stakeCents > 0 && remaining <= 0) {
       actions.push({ type: "fail", reason: "drained", remainingCents: 0 });
       return actions;
     }
-    if (strikes > c.lifelines) {
+    if (lost) {
       actions.push({ type: "fail", reason: "strikes", remainingCents: Math.max(remaining, 0) });
       return actions;
     }
@@ -376,7 +406,7 @@ export function buildTimeline(
     days,
     today,
     nextDeadline,
-    strikes: taskDays.filter((r) => r.status === "missed").length,
+    strikes: countStrikes(taskDays),
     stats: {
       perfectDays,
       lateCount,

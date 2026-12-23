@@ -3,21 +3,22 @@ import { DateTime } from "luxon";
 import { z } from "zod";
 import { TODO_REMINDER_OPTIONS } from "@/lib/catalog";
 import {
-  betInterval, makeRoom, placeItem, POSTPONE_GAP_MINUTES, replanDay, type DayWindow,
+  BET_BUFFER_MINUTES, betInterval, makeRoom, placeItem, POSTPONE_GAP_MINUTES, replanDay, type DayWindow,
   type Interval, type Move, type PlanItem, type Priority,
 } from "@/lib/planner";
-import type { TodoView } from "@/lib/types";
+import type { ChallengeView, TodoView } from "@/lib/types";
+import { plural } from "@/lib/format";
 import { buildView, loadLiveBundles } from "./challenges";
 import { dayStartedAt, dayWindow, getDaySettings, local, type Person } from "./day-settings";
 import { iso, sql, transaction, type Query } from "./db";
 import { HttpError } from "./http";
 import { newId } from "./ids";
-import { deliverLater, insertNotification, type NewNotification } from "./notify";
-import { sendPushToUser } from "./push";
+import { insertNotification } from "./notify";
 
 const MAX_OPEN_TODOS = 200;
 /** How long after a time box ends before an unanswered to-do counts as missed. */
-const MISSED_AFTER_MS = 15 * 60_000;
+export const MISSED_AFTER_MS = 15 * 60_000;
+export const SNOOZE_MINUTES = 15;
 
 type Owner = Person;
 
@@ -34,6 +35,12 @@ export type TodoRow = {
   status: string;
   postponed_count: number;
   done_at: unknown;
+  /** Set when a reminder, or the question at the start, would only repeat what the user just did. */
+  reminded_at: unknown;
+  nudged_at: unknown;
+  started_at: unknown;
+  snoozed_count: number;
+  left_alone: boolean;
 };
 
 const priority = z.union([z.literal(1), z.literal(2), z.literal(3)]);
@@ -64,7 +71,8 @@ export const updateTodoSchema = z
   .refine((v) => (v.date === undefined) === (v.startMinutes === undefined), "Send a date and a time together");
 
 export const postponeSchema = z.object({ to: z.enum(["later", "tomorrow"]) });
-export const answerSchema = z.object({ answer: z.enum(["done", "more", "later"]) });
+export const answerSchema = z.object({ answer: z.enum(["on_it", "done", "more", "snooze", "later"]) })
+export type TodoAnswer = z.infer<typeof answerSchema>["answer"];
 
 export function todoView(r: TodoRow): TodoView {
   return {
@@ -78,6 +86,8 @@ export function todoView(r: TodoRow): TodoView {
     status: r.status === "done" ? "done" : "open",
     postponedCount: r.postponed_count,
     doneAt: iso(r.done_at),
+    startedAt: iso(r.started_at),
+    snoozedCount: r.snoozed_count,
   };
 }
 
@@ -100,20 +110,22 @@ function localTime(date: string, startMinutes: number, zone: string): number {
 }
 
 /** Time that can't be booked: goal deadlines, and what is busy in a connected calendar. */
-async function busyIntervals(userId: string, now: Date): Promise<Interval[]> {
+async function busyIntervals(userId: string, now: Date, catchingUp = false): Promise<Interval[]> {
   const [deadlines, rows] = await Promise.all([
-    betIntervals(userId, now),
+    betIntervals(userId, now, catchingUp),
     sql<{ busy: Interval[] }>("select busy from connections where user_id = $1", [userId]),
   ]);
   return [...deadlines, ...rows.flatMap((r) => r.busy).filter((b) => b.end > now.getTime())];
 }
 
 /** Open bet deadlines in real time. Demo bets can run ahead, so their offset is taken off. */
-async function betIntervals(userId: string, now: Date): Promise<Interval[]> {
+async function betIntervals(userId: string, now: Date, catchingUp: boolean): Promise<Interval[]> {
   const horizon = now.getTime() + 16 * 86_400_000;
-  return (await loadLiveBundles(userId, now))
-    .map((bundle) => buildView(bundle, now))
-    .filter((c) => c.status === "active")
+  const goals = await activeGoals(userId, now);
+  // A late goal task can still be saved before midnight, so it gets the next half hours before anything else.
+  const late = catchingUp ? goals.flatMap((c) => (c.today?.tasks ?? []).filter((t) => t.status === "overdue" && t.kind === "task")) : [];
+  const first = late.map((_, i) => betInterval(now.getTime() + (i + 1) * BET_BUFFER_MINUTES * 60_000));
+  const deadlines = goals
     .flatMap((c) =>
       c.calendar.flatMap((day) =>
         day.tasks
@@ -123,6 +135,15 @@ async function betIntervals(userId: string, now: Date): Promise<Interval[]> {
     )
     .filter((due) => due > now.getTime() && due < horizon)
     .map(betInterval);
+  return [...first, ...deadlines];
+}
+
+/** Goals with money on them, the most money first. */
+export async function activeGoals(userId: string, now: Date): Promise<ChallengeView[]> {
+  return (await loadLiveBundles(userId, now))
+    .map((bundle) => buildView(bundle, now))
+    .filter((c) => c.status === "active")
+    .sort((a, b) => b.atStakeCents - a.atStakeCents);
 }
 
 /** One planner change at a time per user, so two taps can't book the same gap. */
@@ -136,7 +157,7 @@ async function withPlan<T>(user: Owner, fn: (q: Query, open: TodoRow[]) => Promi
 
 async function reschedule(q: Query, userId: string, moves: Move[]) {
   for (const move of moves) {
-    await q("update todos set scheduled_at = $3, timed = false, reminded_at = null, nudged_at = null where id = $1 and user_id = $2", [
+    await q("update todos set scheduled_at = $3, timed = false, reminded_at = null, nudged_at = null, started_at = null, left_alone = false where id = $1 and user_id = $2", [
       move.id,
       userId,
       new Date(move.scheduledAt),
@@ -148,6 +169,10 @@ async function reschedule(q: Query, userId: string, moves: Move[]) {
 function remindedAt(scheduledAt: number, remindMinutes: number, now: Date): Date | null {
   return scheduledAt - remindMinutes * 60_000 <= now.getTime() ? now : null;
 }
+
+const askWindow = (now: Date) => new Date(now.getTime() + 5 * 60_000);
+/** Something that starts right when the user says so needs no "are you on it?" on top. */
+const askedAlready = (scheduledAt: number, now: Date) => (scheduledAt <= askWindow(now).getTime() ? now : null);
 
 const FULL = "Your next two weeks are full. Pick a time yourself, or finish something first.";
 
@@ -189,11 +214,11 @@ export async function createTodo(user: Owner, input: z.infer<typeof createTodoSc
       ({ scheduledAt, displaced } = placed);
     }
     const [row] = await q<TodoRow>(
-      `insert into todos (id, user_id, title, priority, duration_minutes, scheduled_at, fixed, remind_minutes, reminded_at, timed)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *`,
+      `insert into todos (id, user_id, title, priority, duration_minutes, scheduled_at, fixed, remind_minutes, reminded_at, timed, nudged_at)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning *`,
       [id, user.id, input.title, input.priority, input.durationMinutes, new Date(scheduledAt),
         input.fixed && input.startMinutes !== undefined, input.remindMinutes,
-        remindedAt(scheduledAt, input.remindMinutes, now), input.startMinutes !== undefined],
+        remindedAt(scheduledAt, input.remindMinutes, now), input.startMinutes !== undefined, askedAlready(scheduledAt, now)],
     );
     await reschedule(q, user.id, displaced);
     return { todo: todoView(row), moved: displaced.length };
@@ -219,6 +244,8 @@ export async function updateTodo(user: Owner, id: string, input: z.infer<typeof 
               status = $9, done_at = case when $9 = 'done' then coalesce(done_at, $10::timestamptz) end,
               reminded_at = case when $11 then null else reminded_at end,
               nudged_at = case when $11 then null else nudged_at end,
+              started_at = case when $12 then null else started_at end,
+              left_alone = left_alone and not $12,
               timed = timed or $12
         where id = $1 and user_id = $2 returning *`,
       [id, user.id, input.title ?? row.title, input.priority ?? row.priority, input.durationMinutes ?? row.duration_minutes,
@@ -255,7 +282,8 @@ export async function postponeTodo(user: Owner, id: string, to: "later" | "tomor
     const placed = placeItem(item, open.filter((r) => r.id !== id).map((r) => planItem(r, now)), bets, after, user.timezone, window);
     if (!placed) throw new HttpError(409, FULL);
     await q(
-      `update todos set scheduled_at = $3, reminded_at = $4, nudged_at = null, timed = false, postponed_count = postponed_count + 1
+      `update todos set scheduled_at = $3, reminded_at = $4, nudged_at = null, timed = false, started_at = null,
+              snoozed_count = 0, left_alone = false, postponed_count = postponed_count + 1
         where id = $1 and user_id = $2`,
       [id, user.id, new Date(placed.scheduledAt), remindedAt(placed.scheduledAt, row.remind_minutes, now)],
     );
@@ -273,7 +301,7 @@ async function rebuild(q: Query, user: Owner, open: TodoRow[], bets: Interval[],
 }
 
 export async function replanTodos(user: Owner, now = new Date()) {
-  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now, true), dayWindow(user, now)]);
   return withPlan(user, async (q, open) => {
     const { moved, rolledOver } = await rebuild(q, user, open, bets, window, now);
     return { moved, rolledOver };
@@ -285,41 +313,82 @@ const endOf = (r: TodoRow) => Date.parse(iso(r.scheduled_at)!) + r.duration_minu
 /** What is on right now. It keeps its box while the rest of the day moves around it. */
 const running = (r: TodoRow, now: Date) => Date.parse(iso(r.scheduled_at)!) <= now.getTime() && endOf(r) > now.getTime();
 
-/** The answer to "did you do it?". "more" keeps going for 15 minutes and shifts what follows. */
-export async function answerTodo(user: Owner, id: string, answer: "done" | "more" | "later", now = new Date()) {
+/** What the user says when FollowThru checks in. "more" keeps going for 15 minutes and shifts what follows. */
+export async function answerTodo(user: Owner, id: string, answer: TodoAnswer, now = new Date()) {
   if (answer === "done") await updateTodo(user, id, { done: true }, now);
   else if (answer === "later") await postponeTodo(user, id, "later", now);
   else {
     const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
-    await withPlan(user, async (q, open) => {
+    const fits = await withPlan(user, async (q, open) => {
       const row = open.find((r) => r.id === id);
-      if (!row) throw new HttpError(409, "This one is already done.");
-      const start = Date.parse(iso(row.scheduled_at)!);
-      const minutes = Math.ceil((now.getTime() + MISSED_AFTER_MS - start) / 300_000) * 5;
-      if (start > now.getTime() || minutes > 480) throw new HttpError(409, "Move this one to a new time instead.");
-      await q("update todos set duration_minutes = $3, nudged_at = null where id = $1 and user_id = $2", [id, user.id, minutes]);
-      const item = { ...planItem(row, now), durationMinutes: minutes, fixed: true };
+      if (!row) {
+        await loadTodo(q, user.id, id);
+        throw new HttpError(409, "This one is already done.");
+      }
       const others = open.filter((r) => r.id !== id).map((r) => planItem(r, now));
+      const start = Date.parse(iso(row.scheduled_at)!);
+      let item: PlanItem = { ...planItem(row, now), fixed: true };
+      if (answer === "more") {
+        const minutes = Math.ceil((now.getTime() + MISSED_AFTER_MS - start) / 300_000) * 5;
+        if (start > now.getTime() || minutes > 480) throw new HttpError(409, "Move this one to a new time instead.");
+        await q("update todos set duration_minutes = $3, started_at = coalesce(started_at, $4), left_alone = false where id = $1 and user_id = $2", [id, user.id, minutes, now]);
+        item = { ...item, durationMinutes: minutes };
+      } else if (answer === "on_it") {
+        // Starting early, or after its time ran out, gives it a full box from this moment.
+        const scheduledAt = start <= now.getTime() && endOf(row) > now.getTime() ? start : Math.floor(now.getTime() / 60_000) * 60_000;
+        await q("update todos set started_at = $3, scheduled_at = $4, snoozed_count = 0, left_alone = false where id = $1 and user_id = $2", [id, user.id, now, new Date(scheduledAt)]);
+        item = { ...item, scheduledAt };
+      } else {
+        const scheduledAt = Math.ceil((now.getTime() + SNOOZE_MINUTES * 60_000) / 300_000) * 300_000;
+        const bedtime = DateTime.fromJSDate(now, { zone: user.timezone }).startOf("day").set({ hour: Math.floor(window.endMinutes / 60), minute: window.endMinutes % 60 });
+        if (scheduledAt + item.durationMinutes * 60_000 > bedtime.toMillis()) return false;
+        await q(
+          `update todos set scheduled_at = $3, timed = true, started_at = null, nudged_at = null, left_alone = false, reminded_at = $4,
+                  snoozed_count = snoozed_count + 1 where id = $1 and user_id = $2`,
+          [id, user.id, new Date(scheduledAt), now],
+        );
+        item = { ...item, scheduledAt };
+      }
       await reschedule(q, user.id, makeRoom(item, others, bets, now.getTime(), user.timezone, window));
+      return true;
     });
+    // Snoozing this late would run past bedtime, so it gets the next time that works.
+    if (!fits) await postponeTodo(user, id, "later", now);
   }
   return { todos: await listTodos(user, now) };
+}
+
+/** The goal task to do first today: a late one that can still be saved, then the next deadline. */
+function topGoal(goals: ChallengeView[]) {
+  const open = goals.flatMap((c) =>
+    (c.today?.tasks ?? []).filter((t) => t.kind === "task" && t.canCheckIn).map((t) => ({ ...t, atStakeCents: c.atStakeCents, due: Date.parse(t.dueAt) - c.clockOffsetMinutes * 60_000 })),
+  );
+  const [first] = open.sort((a, b) => a.due - b.due);
+  return first ? { title: first.title, dueLabel: first.dueLabel, atStakeCents: first.atStakeCents } : null;
 }
 
 /** Begins the day: everything planned or carried over is laid out from this moment, most important first. */
 export async function startDay(user: Owner, now = new Date()) {
   const before = await dayStartedAt(user, now);
   const { date, startOfDay, endOfDay } = local(now, user.timezone);
+  const goal = topGoal(await activeGoals(user.id, now));
   await sql("insert into day_starts (user_id, local_date, started_at) values ($1, $2, $3) on conflict do nothing", [user.id, date, now]);
-  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now, true), dayWindow(user, now)]);
   return withPlan(user, async (q, open) => {
-    const carried = open.filter((r) => Date.parse(iso(r.scheduled_at)!) < startOfDay).length;
-    if (!before) await rebuild(q, user, open, bets, window, now);
+    const [{ already }] = await q<{ already: number }>(
+      "select coalesce(sum(carried), 0)::int as already from day_rebuilds where user_id = $1 and created_at >= $2",
+      [user.id, new Date(startOfDay)],
+    );
+    const carried = before ? 0 : already + open.filter((r) => Date.parse(iso(r.scheduled_at)!) < startOfDay).length;
+    if (!before) {
+      await rebuild(q, user, open, bets, window, now);
+      await q("update todos set nudged_at = $2 where user_id = $1 and status = 'open' and scheduled_at between $2 and $3", [user.id, now, askWindow(now)]);
+    }
     const today = (await q<TodoRow>("select * from todos where user_id = $1 and status = 'open' and scheduled_at <= $2 order by scheduled_at", [
       user.id,
       new Date(endOfDay),
     ])).map(todoView);
-    return { startedAt: before ?? now.toISOString(), carried, today };
+    return { startedAt: before ?? now.toISOString(), carried, today, goal };
   });
 }
 
@@ -337,19 +406,29 @@ export async function makeWay(user: Owner, meetings: Interval[], now = new Date(
   });
 }
 
-/** Rebuilds the rest of today once something was missed and nobody said why. */
+type Before = { id: string; from: string; to: number; timed: boolean; missed: boolean };
+
+/** Fits what was missed into the time left before bed, most important first. The user can take it back. */
 export async function catchUp(user: Owner, now = new Date()): Promise<{ missed: string[]; next: TodoView | null } | null> {
   const settings = await getDaySettings(user.id);
-  const { minutes } = local(now, user.timezone);
+  const { minutes, startOfDay, endOfDay } = local(now, user.timezone);
   if (!settings.autoReplan || minutes < settings.wakeMinutes || minutes >= settings.sleepMinutes) return null;
-  const isMissed = (r: TodoRow) => !r.fixed && endOf(r) + MISSED_AFTER_MS <= now.getTime();
-  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  const startOf = (r: TodoRow) => Date.parse(iso(r.scheduled_at)!);
+  // "Keep my times" holds for the day it was said.
+  const leave = (r: TodoRow) => r.left_alone && startOf(r) >= startOfDay;
+  const isMissed = (r: TodoRow) => !r.fixed && !leave(r) && endOf(r) + MISSED_AFTER_MS <= now.getTime();
+  const [bets, window, goals, startedDay] = await Promise.all([
+    busyIntervals(user.id, now, true), dayWindow(user, now), activeGoals(user.id, now), dayStartedAt(user, now),
+  ]);
   return withPlan(user, async (q, open) => {
     const missed = open.filter(isMissed);
     if (missed.length === 0) return null;
-    const { moves } = await rebuild(q, user, open, bets, window, now, open.filter((r) => running(r, now)).map((r) => r.id));
+    const carried = missed.filter((r) => startOf(r) < startOfDay).length;
+    // Before the day has begun nothing is really under way, so yesterday's most important thing can go first.
+    const underWay = (r: TodoRow) => running(r, now) && (r.started_at !== null || startedDay !== null || carried === 0);
+    const { moves, rolledOver } = await rebuild(q, user, open, bets, window, now, open.filter((r) => underWay(r) || leave(r)).map((r) => r.id));
     if (moves.length === 0) return null;
-    await q("update todos set postponed_count = postponed_count + 1 where id = any($1::text[]) and user_id = $2", [
+    await q("update todos set postponed_count = postponed_count + 1, snoozed_count = 0 where id = any($1::text[]) and user_id = $2", [
       missed.map((r) => r.id),
       user.id,
     ]);
@@ -357,58 +436,56 @@ export async function catchUp(user: Owner, now = new Date()): Promise<{ missed: 
       "select * from todos where user_id = $1 and status = 'open' and scheduled_at >= $2 order by scheduled_at limit 1",
       [user.id, now],
     );
-    const time = (r: TodoRow) => DateTime.fromISO(iso(r.scheduled_at)!, { zone: user.timezone });
-    const label = next && `${next.title} at ${time(next).toFormat("h:mm a")}${time(next).toMillis() > local(now, user.timezone).endOfDay ? time(next).toFormat("' on 'cccc") : ""}`;
-    // One standing note instead of a pile of them.
+    const time = (ms: number) => DateTime.fromMillis(ms, { zone: user.timezone });
+    const late = goals.flatMap((c) => (c.today?.tasks ?? []).filter((t) => t.status === "overdue" && t.kind === "task"))[0];
+    const first = late
+      ? `First, your goal: ${late.title}.`
+      : next && `Next: ${next.title} at ${time(startOf(next)).toFormat(startOf(next) > endOfDay ? "h:mm a 'on' cccc" : "h:mm a")}.`;
+    const names = missed.length === 1 ? `"${missed[0].title}" wasn't marked done` : `${missed.length} to-dos weren't marked done`;
+    const bedtime = time(startOfDay).set({ hour: Math.floor(settings.sleepMinutes / 60), minute: settings.sleepMinutes % 60 }).toFormat("h:mm a");
+    const id = newId("rbd");
+    const note =
+      carried > 0
+        ? {
+            title: "Yesterday carries over",
+            body: `${plural(carried, "thing")} moved to today and sorted in with the rest, most important first. ${first ?? ""}`,
+          }
+        : {
+            title: "I rearranged your day",
+            body: `${names}, so ${rolledOver > 0 ? `the most important things fill the time before ${bedtime} and ${plural(rolledOver, "thing")} moved to another day` : `what's left is laid out again before ${bedtime}, most important first`}. ${first ?? ""}`,
+          };
+    const before: Before[] = moves.map((m) => {
+      const row = open.find((r) => r.id === m.id)!;
+      return { id: m.id, from: iso(row.scheduled_at)!, to: m.scheduledAt, timed: row.timed, missed: missed.includes(row) };
+    });
+    await q("insert into day_rebuilds (id, user_id, title, body, before, carried, created_at) values ($1, $2, $3, $4, $5, $6, $7)", [
+      id, user.id, note.title, note.body.trim(), JSON.stringify(before), carried, now,
+    ]);
+    // One standing note instead of a pile of them. Phones and watches get it from the check-ins.
     await q("delete from notifications where user_id = $1 and kind = 'day_rebuilt' and read_at is null", [user.id]);
-    const note = {
-      userId: user.id,
-      kind: "day_rebuilt",
-      title: "I rebuilt your day",
-      body: `${missed.length === 1 ? `"${missed[0].title}" wasn't marked done` : `${missed.length} to-dos weren't marked done`}, so the most important things come first now.${label ? ` Next: ${label}.` : ""}`,
-    };
-    await insertNotification(q, note);
-    deliverLater([note]);
+    await insertNotification(q, { userId: user.id, kind: "day_rebuilt", title: note.title, body: note.body.trim() });
     return { missed: missed.map((r) => r.title), next: next ? todoView(next) : null };
   });
 }
 
-/** Reminds before a to-do starts, then asks once if its time ran out and it is still open. */
-export async function sendTodoReminders(now = new Date()): Promise<number> {
-  type Due = TodoRow & { timezone: string };
-  const starting = await sql<Due>(
-    `update todos t set reminded_at = $1::timestamptz from users u
-      where u.id = t.user_id and t.status = 'open' and t.remind_minutes > 0 and t.reminded_at is null
-        and t.scheduled_at > $1::timestamptz
-        and t.scheduled_at <= $1::timestamptz + make_interval(mins => t.remind_minutes)
-      returning t.*, u.timezone`,
-    [now],
-  );
-  const overdue = await sql<Due>(
-    `update todos t set nudged_at = $1::timestamptz from users u
-      where u.id = t.user_id and t.status = 'open' and t.remind_minutes > 0 and t.nudged_at is null
-        and t.scheduled_at + make_interval(mins => t.duration_minutes) <= $1::timestamptz
-        and t.scheduled_at > $1::timestamptz - interval '1 day'
-      returning t.*, u.timezone`,
-    [now],
-  );
-  const notes: NewNotification[] = [
-    ...starting.map((t) => ({
-      userId: t.user_id,
-      kind: "todo_reminder",
-      title: `${t.title} at ${DateTime.fromISO(iso(t.scheduled_at)!, { zone: t.timezone }).toFormat("h:mm a")}`,
-      body: "Coming up. If you can't do it then, move it and FollowThru finds another time.",
-    })),
-    ...overdue.map((t) => ({
-      userId: t.user_id,
-      kind: "todo_overdue",
-      title: `Did you get to "${t.title}"?`,
-      body: "Mark it done or ask for more time. If I don't hear from you in 15 minutes, I'll fit it back into your day.",
-    })),
-  ];
-  for (const note of notes) {
-    await insertNotification(sql, note);
-    await sendPushToUser(note.userId, { title: note.title, body: note.body, data: { kind: note.kind } });
-  }
-  return notes.length;
+/** "Keep my times": puts everything the last rearranging moved back, and leaves it there for today. */
+export async function keepTimes(user: Owner, rebuildId: string, now = new Date()): Promise<void> {
+  await withPlan(user, async (q, open) => {
+    const [row] = await q<{ before: Before[] }>(
+      `update day_rebuilds set undone_at = $3 where id = $1 and user_id = $2 and undone_at is null and carried = 0 and created_at >= $4
+        and id = (select id from day_rebuilds where user_id = $2 order by created_at desc limit 1) returning before`,
+      [rebuildId, user.id, now, new Date(local(now, user.timezone).startOfDay)],
+    );
+    if (!row) throw new HttpError(409, "Your day has changed since then, so there's nothing to put back.");
+    for (const was of row.before) {
+      // Anything finished or moved by hand since then stays as it is.
+      const todo = open.find((r) => r.id === was.id);
+      if (!todo || Date.parse(iso(todo.scheduled_at)!) !== was.to) continue;
+      await q(
+        `update todos set scheduled_at = $3, timed = $4, left_alone = true, started_at = null,
+                postponed_count = greatest(postponed_count - $5, 0) where id = $1 and user_id = $2`,
+        [was.id, user.id, was.from, was.timed, was.missed ? 1 : 0],
+      );
+    }
+  });
 }

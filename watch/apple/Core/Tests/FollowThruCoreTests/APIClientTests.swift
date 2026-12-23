@@ -29,21 +29,25 @@ final class APIClientTests: XCTestCase {
     func testStartingTheDayDecodesTodosAndAnswerSendsTheChoice() async throws {
         let body = """
         {"serverTime":"2026-12-24T14:10:00.000Z","started":true,"message":"1 thing today. First: Run.","wakeAt":"2026-12-25T14:00:00.000Z",
-         "todos":[{"id":"todo_1","title":"Run","startAt":"2026-12-24T14:10:00.000Z","endAt":"2026-12-24T14:40:00.000Z","timeLabel":"6:10 AM - 6:40 AM","priority":1}],"doneCount":0}
+         "todos":[{"id":"todo_1","title":"Run","startAt":"2026-12-24T14:10:00.000Z","endAt":"2026-12-24T14:40:00.000Z","timeLabel":"6:10 AM - 6:40 AM","priority":1,"onIt":false}],"doneCount":0,
+         "checkIns":[{"id":"start:todo_1:1","at":"2026-12-24T14:10:00.000Z","kind":"start","title":"Time for Run","body":"Are you on it?","path":"/today","todoId":"todo_1",
+         "actions":[{"id":"on_it","label":"I'm on it"},{"id":"snooze","label":"Snooze"},{"id":"later","label":"Can't now"}]}]}
         """
         let transport = MockTransport()
         transport.enqueue("/api/watch/day/start", body)
-        transport.enqueue("/api/watch/day/answer", body)
+        transport.enqueue("/api/watch/day/act", body)
         let client = makeClient(transport: transport)
 
         let day = try await client.startDay()
         XCTAssertEqual(day.todos.first?.title, "Run")
         XCTAssertNotNil(day.wakeAt)
-        _ = try await client.answerTodo(id: "todo_1", answer: .more)
+        XCTAssertEqual(day.checkIns.first?.actions.compactMap { DayAction(rawValue: $0.id) }, [.onIt, .snooze, .later])
+        _ = try await client.act(DayAct(action: .onIt, todoId: "todo_1"))
 
         XCTAssertEqual(transport.requests.first?.httpMethod, "POST")
         let sent = try XCTUnwrap(transport.requests.last?.httpBody)
-        XCTAssertEqual(try JSONDecoder().decode(DayAnswerRequest.self, from: sent), DayAnswerRequest(todoId: "todo_1", answer: .more))
+        // A null field would be refused.
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: sent) as? [String: String], ["action": "on_it", "todoId": "todo_1"])
     }
 
     func testBaseURLWithPathOrTrailingSlash() async throws {

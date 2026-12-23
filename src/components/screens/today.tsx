@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Dumbbell, HandCoins, RefreshCw, Sparkles, Sunrise, Wine } from "lucide-react";
+import { ArrowRight, Dumbbell, HandCoins, Plus, RefreshCw, Sparkles, Sunrise, Wine } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,6 +11,8 @@ import { DayCard } from "@/components/app/day-card";
 import { DayCounter } from "@/components/app/day-counter";
 import { errorMessage } from "@/lib/client/api";
 import { useChallenges, useMe } from "@/lib/client/hooks";
+import { MAX_ACTIVE_BETS } from "@/lib/catalog";
+import { formatMoney } from "@/lib/format";
 import type { ChallengeView } from "@/lib/types";
 
 const QUICK_STARTS = [
@@ -46,7 +48,8 @@ export function TodayScreen() {
     );
   };
 
-  const active = data?.live.filter((c) => c.status === "active") ?? [];
+  // The most money first.
+  const active = (data?.live.filter((c) => c.status === "active") ?? []).sort((a, b) => b.atStakeCents - a.atStakeCents);
   const pending = data?.live.filter((c) => c.status === "pending_payment") ?? [];
   const recent = (data?.history ?? []).slice(0, 5);
 
@@ -58,10 +61,6 @@ export function TodayScreen() {
       />
 
       <DayCard />
-
-      <Link href="/plan" className="block rounded-2xl" aria-label="Open your plan">
-        <DayCounter />
-      </Link>
 
       {isLoading && (
         <div className="space-y-4" aria-busy="true">
@@ -86,9 +85,27 @@ export function TodayScreen() {
         <PendingCard key={c.id} challenge={c} onChanged={() => mutate()} />
       ))}
 
-      {active.map((c) => (
-        <ChallengeCard key={c.id} challenge={c} onChanged={replace} />
-      ))}
+      {active.length > 0 && (
+        <section className="space-y-4" aria-label="Your goals">
+          {active.length > 1 && (
+            <SectionTitle action={<span className="text-sm font-semibold text-primary tabular">{formatMoney(active.reduce((sum, c) => sum + c.atStakeCents, 0))} on {active.length} goals</span>}>
+              Your goals
+            </SectionTitle>
+          )}
+          {active.map((c) => (
+            <ChallengeCard key={c.id} challenge={c} onChanged={replace} />
+          ))}
+          {active.length + pending.length < MAX_ACTIVE_BETS && (
+            <Button asChild variant="secondary" className="h-11 w-full">
+              <Link href="/new"><Plus /> Add another goal</Link>
+            </Button>
+          )}
+        </section>
+      )}
+
+      <Link href="/plan" className="block rounded-2xl" aria-label="Open your plan">
+        <DayCounter />
+      </Link>
 
       {data && active.length === 0 && pending.length === 0 && (
         <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-primary/20 via-card to-card p-6 ring-1 ring-primary/25">

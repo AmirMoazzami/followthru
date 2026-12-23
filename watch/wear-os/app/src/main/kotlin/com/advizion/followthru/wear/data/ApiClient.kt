@@ -88,10 +88,10 @@ class ApiClient(
         return decode(response.body, WatchDay.serializer())
     }
 
-    suspend fun answerTodo(todoId: String, answer: DayAnswer): WatchDay = post(
-        path = "/api/watch/day/answer",
-        body = DayAnswerRequest(todoId, answer),
-        requestSerializer = DayAnswerRequest.serializer(),
+    suspend fun act(act: DayAct): WatchDay = post(
+        path = "/api/watch/day/act",
+        body = act,
+        requestSerializer = DayAct.serializer(),
         responseDeserializer = WatchDay.serializer(),
     )
 

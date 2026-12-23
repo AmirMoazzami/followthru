@@ -7,16 +7,15 @@ import { toast } from "sonner";
 import { mutate } from "swr";
 import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus } from "lucide-react";
 import { cn } from "cn";
-import { answerTodo, beginDay } from "@/components/app/day-card";
+import { act, refreshDay, useCheckInPrompts } from "@/components/app/check-ins";
+import { beginDay } from "@/components/app/day-card";
 import { TalkButton } from "@/components/app/talk";
-import { useTodoReminders } from "@/components/app/todo-reminders";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Logo } from "@/components/brand";
 import { ApiError, api, errorMessage } from "@/lib/client/api";
-import { useChallenges, useDay, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
+import { useChallenges, useCheckIns, useConfig, useDay, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
 import { bootstrapNativeShell, isNative, listenToPhone, localTimezone, openMusic, registerPush, scheduleAlarms } from "@/lib/client/native";
-import type { TodoView } from "@/lib/types";
 
 const NAV = [
   { href: "/today", label: "Today", icon: Home },
@@ -42,6 +41,8 @@ function useNativeIntegration(signedIn: boolean) {
   const { data } = useChallenges();
   const { data: plan } = useTodos();
   const { data: day } = useDay();
+  const { data: asks } = useCheckIns();
+  const { data: config } = useConfig();
   const booted = useRef(false);
 
   useEffect(() => {
@@ -53,10 +54,16 @@ function useNativeIntegration(signedIn: boolean) {
 
   const live = data?.live;
   const todos = plan?.todos;
+  // Any change to the plan or a goal changes what there is to ask.
   useEffect(() => {
-    if (live && todos && day && isNative()) void scheduleAlarms({ challenges: live, todos, day });
+    if (live && todos && day) void mutate("/api/day/check-ins");
   }, [live, todos, day]);
-  useTodoReminders(todos);
+  const checkIns = asks?.checkIns;
+  const pushEnabled = config?.pushEnabled ?? false;
+  useEffect(() => {
+    if (checkIns && todos && day && isNative()) void scheduleAlarms({ checkIns, todos, day, pushEnabled });
+  }, [checkIns, todos, day, pushEnabled]);
+  useCheckInPrompts(checkIns);
 
   const music = useRef("");
   useEffect(() => {
@@ -72,9 +79,9 @@ function useNativeIntegration(signedIn: boolean) {
           if (music.current) openMusic(music.current);
         });
       },
-      onAnswer: (id, answer) => {
+      onAct: (action, about) => {
         router.push("/today");
-        void answerTodo({ id }, answer);
+        void act(about, action);
       },
       onCalendar: (code, state) => {
         api("/api/connect/google/finish", { body: { code, state } })
@@ -95,16 +102,11 @@ function useDayCheck(signedIn: boolean) {
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const res = await api<{ rebuilt: { missed: string[]; next: TodoView | null } | null; checkedIn: boolean; feedback: boolean; calendar: boolean }>(
+        const res = await api<{ rebuilt: object | null; checkedIn: boolean; feedback: boolean; calendar: boolean }>(
           "/api/day/check",
           { method: "POST" },
         );
-        if (res.rebuilt) {
-          toast("I rebuilt your day", {
-            description: `${res.rebuilt.missed.length === 1 ? `"${res.rebuilt.missed[0]}" wasn't` : `${res.rebuilt.missed.length} to-dos weren't`} marked done.${res.rebuilt.next ? ` Next: ${res.rebuilt.next.title}.` : ""}`,
-          });
-        }
-        if (res.rebuilt || res.calendar) void mutate("/api/todos");
+        if (res.rebuilt || res.calendar) void refreshDay();
         if (res.checkedIn || res.feedback) void mutate("/api/coach");
         if (res.rebuilt || res.checkedIn || res.feedback) void mutate("/api/notifications");
       } catch {

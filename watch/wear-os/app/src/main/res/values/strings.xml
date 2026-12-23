@@ -58,6 +58,9 @@
     <string name="day_talk">Tell FollowThru</string>
     <string name="day_talk_label">What changed? What should I remember?</string>
     <string name="day_did_you">Did you do it?</string>
+    <string name="day_on_it_question">Are you on it?</string>
+    <string name="day_on_it">I\'m on it</string>
+    <string name="day_snooze">Snooze 15 min</string>
     <string name="day_done">Did it</string>
     <string name="day_more">15 more min</string>
     <string name="day_later">Not now</string>
@@ -65,6 +68,8 @@
     <string name="day_working">Working on it…</string>
     <string name="alarm_wake_title">Time to get up</string>
     <string name="alarm_wake_body">Tap to start your day.</string>
+    <string name="alarm_channel">Check-ins</string>
+    <string name="alarm_failed">That didn\'t go through. Open FollowThru to try again.</string>
     <string name="alarm_wake_channel">Wake-up alarm</string>
 
     <!-- Check-in -->

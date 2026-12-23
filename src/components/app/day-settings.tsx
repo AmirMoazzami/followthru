@@ -76,9 +76,17 @@ export function DaySettings() {
         </div>
 
         <div className="flex items-center justify-between gap-3">
+          <Label htmlFor="day-check-ins" className="block">
+            <span className="block text-sm font-medium">Check that I&apos;m on it</span>
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Asks when something is due to start. Snooze it and it asks again when you&apos;re ready to continue.</span>
+          </Label>
+          <Switch id="day-check-ins" checked={settings.checkIns} onCheckedChange={(checkIns) => void save({ checkIns })} />
+        </div>
+
+        <div className="flex items-center justify-between gap-3">
           <Label htmlFor="day-replan" className="block">
-            <span className="block text-sm font-medium">Rebuild my day when I fall behind</span>
-            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">15 minutes after a to-do&apos;s time is up without a &quot;done&quot;, the most important things move to the front.</span>
+            <span className="block text-sm font-medium">Rearrange my day when I miss something</span>
+            <span className="mt-0.5 block text-xs font-normal text-muted-foreground">15 minutes after a to-do&apos;s time is up without a &quot;done&quot;, what&apos;s left is fitted in before you wind down, goals and high priority first. The notification lets you keep your times.</span>
           </Label>
           <Switch id="day-replan" checked={settings.autoReplan} onCheckedChange={(autoReplan) => void save({ autoReplan })} />
         </div>

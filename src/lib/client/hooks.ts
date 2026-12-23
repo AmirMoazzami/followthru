@@ -4,6 +4,7 @@ import useSWR from "swr";
 import type {
   CalendarConnectionView,
   ChallengeView,
+  CheckInView,
   CoachMessageView,
   DayView,
   JournalEntryView,
@@ -61,6 +62,10 @@ export function useTodos() {
 
 export function useDay() {
   return useSWR<DayView>("/api/day", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useCheckIns() {
+  return useSWR<{ checkIns: CheckInView[] }>("/api/day/check-ins", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
 }
 
 export function useMemories() {

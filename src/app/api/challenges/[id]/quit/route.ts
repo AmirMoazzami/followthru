@@ -13,7 +13,7 @@ export const POST = route(async (request, { params }: Context) => {
   const id = idParam.parse((await params).id);
   const body = await readJson(request, schema);
   const current = await loadOwnedBundle(user.id, id);
-  if (current.challenge.status === "active" && body.confirm?.trim().toUpperCase() !== "QUIT") {
+  if (current.challenge.status === "active" && !current.challenge.rigid && body.confirm?.trim().toUpperCase() !== "QUIT") {
     throw new HttpError(400, 'Type QUIT to confirm.');
   }
   const outcome = await quitChallenge(user.id, id);

@@ -8,6 +8,8 @@ import { sql } from "@/lib/server/db";
 import { listJournal } from "@/lib/server/journal";
 import { listMemories, remember } from "@/lib/server/memories";
 import { talk, talkSchema, undoTalk } from "@/lib/server/talk";
+import { act, checkIns, sendCheckIns } from "@/lib/server/check-ins";
+import { activateChallenge, createChallenge } from "@/lib/server/challenges";
 import { answerTodo, catchUp, createTodo, createTodoSchema, listTodos, startDay, updateTodo } from "@/lib/server/todos";
 
 const zone = "America/Los_Angeles";
@@ -51,6 +53,85 @@ describe("keeping the day on track", () => {
     expect(await catchUp(user, at("10:00", 1))).toBeNull();
     await updateDaySettings(user.id, { autoReplan: true });
     expect((await catchUp(user, at("10:00", 1)))?.missed).toEqual(["Read"]);
+  });
+
+  it("puts everything back when told to keep the times, and leaves it alone that day", async () => {
+    const user = await createDemoUser(zone);
+    await add(user, at("09:00"), { title: "Low", priority: 3, durationMinutes: 60 });
+    await add(user, at("09:00"), { title: "High", priority: 1, durationMinutes: 60, startMinutes: 12 * 60 });
+    const before = await listTodos(user, at("09:00"));
+    await catchUp(user, at("10:16"));
+    const [note] = (await checkIns(user, at("10:17"))).filter((c) => c.kind === "rebuilt");
+    expect(note).toMatchObject({ title: "I rearranged your day", actions: [{ id: "keep", label: "Keep my times" }] });
+    expect(note.body).toContain("before 10:00 PM");
+    expect(await act(user, { action: "keep", rebuildId: note.rebuildId }, at("10:18"))).toContain("back the way they were");
+    expect(await listTodos(user, at("10:18"))).toEqual(before);
+    expect(await catchUp(user, at("10:40"))).toBeNull();
+    await expect(act(user, { action: "keep", rebuildId: note.rebuildId }, at("10:41"))).rejects.toMatchObject({ status: 409 });
+    // Tomorrow it is carried over like anything else.
+    expect((await catchUp(user, at("08:01", 1)))?.missed).toEqual(["Low", "High"]);
+  });
+
+  it("carries a whole missed day over, most important first, and counts it when the day starts", async () => {
+    const user = await createDemoUser(zone);
+    await add(user, at("09:00", -1), { title: "Small", priority: 3, durationMinutes: 30, startMinutes: 21 * 60 + 15 });
+    await add(user, at("09:00", -1), { title: "Big", priority: 1, durationMinutes: 30, startMinutes: 21 * 60 + 30 });
+    await add(user, at("09:00", -1), { title: "New today", priority: 2, durationMinutes: 30, date: day });
+    await catchUp(user, at("08:00"));
+    expect(await plan(user, at("08:00"))).toEqual({ Big: "08:00", "New today": "08:30", Small: "09:00" });
+    const [note] = (await checkIns(user, at("08:01"))).filter((c) => c.kind === "rebuilt");
+    expect(note).toMatchObject({ title: "Yesterday carries over", actions: [{ id: "start_day", label: "Start my day" }] });
+    expect(await act(user, { action: "start_day" }, at("08:10"))).toBe("3 things today, 2 carried over. First: Big.");
+  });
+
+  it("asks at the start, snoozes, checks back and starts from the answer", async () => {
+    const user = await createDemoUser(zone);
+    const { todo } = await add(user, at("09:00"), { title: "Write", durationMinutes: 30, startMinutes: 10 * 60 });
+    await add(user, at("09:00"), { title: "Next", durationMinutes: 30, startMinutes: 10 * 60 + 30 });
+    const asks = async (now: Date) => (await checkIns(user, now)).filter((c) => c.todoId === todo.id && c.kind === "start");
+    expect(await asks(at("09:30"))).toMatchObject([{ title: "Time for Write", at: at("10:00").toISOString() }]);
+    expect(await act(user, { action: "snooze", todoId: todo.id }, at("10:01"))).toBe("Snoozed. I'll check back at 10:20 AM.");
+    // What followed it makes room, and the question comes back in other words.
+    expect((await plan(user, at("10:01"))).Write).toBe("10:20");
+    expect(await asks(at("10:02"))).toMatchObject([{ title: "Ready to continue your day?", at: at("10:20").toISOString() }]);
+    expect(await act(user, { action: "on_it", todoId: todo.id }, at("10:12"))).toBe("You're on: Write until 10:42 AM.");
+    expect(await asks(at("10:13"))).toEqual([]);
+    expect((await listTodos(user, at("10:13"))).find((t) => t.id === todo.id)).toMatchObject({ startedAt: at("10:12").toISOString(), snoozedCount: 0 });
+    // Snoozing right before bed can't run past it, so it moves on.
+    await updateTodo(user, todo.id, { date: day, startMinutes: 21 * 60 + 30 }, at("20:00"));
+    expect(await act(user, { action: "snooze", todoId: todo.id }, at("21:31"))).toMatch(/^Moved to .+ at 8:00 AM\.$/);
+  });
+
+  it("puts a goal that can still be saved before everything else", async () => {
+    const user = await createDemoUser(zone);
+    const { challenge, tasks } = await createChallenge(user, {
+      title: "Run", why: "", category: "fitness", coachCheckIn: false, coachDueMinutes: 1260, days: 5, startOption: "tomorrow",
+      tasks: [{ title: "Run 3 km", dueMinutes: 8 * 60 + 30, daysMask: 127, remindMinutes: 30 }],
+      stakeCents: 10_000, latePenaltyPct: 5, lifelines: 1, charityId: "american-cancer-society", timezone: zone, source: "phone",
+    });
+    await activateChallenge(challenge.id, { status: "demo" });
+    const about = { challengeId: challenge.id, taskId: tasks[0].id };
+    await add(user, at("08:00"), { title: "Mail", durationMinutes: 30, startMinutes: 9 * 60 });
+    const goals = async (now: Date) => (await checkIns(user, now)).filter((c) => c.kind === "goal").map((c) => c.title);
+    expect((await goals(at("07:55")))[0]).toBe("Run 3 km: due 8:30 AM");
+    expect(await act(user, { action: "snooze", ...about }, at("08:01"))).toBe("I'll ask again at 8:11 AM. It's still due at 8:30 AM.");
+    expect(await goals(at("08:02"))).toContain("Ready to continue your day?");
+    await expect(act(user, { action: "snooze", ...about }, at("08:25"))).rejects.toMatchObject({ status: 409 });
+    await catchUp(user, at("09:46"));
+    expect(await plan(user, at("09:46"))).toEqual({ Mail: "10:20" });
+    const [note] = (await checkIns(user, at("09:47"))).filter((c) => c.kind === "rebuilt");
+    expect(note.body).toContain("First, your goal: Run 3 km.");
+    expect(await act(user, { action: "done", ...about }, at("09:50"))).toContain("No strike today");
+  });
+
+  it("sends each check-in once", async () => {
+    const user = await createDemoUser(zone);
+    await add(user, at("09:00"), { title: "Write", durationMinutes: 30, startMinutes: 10 * 60, remindMinutes: 10 });
+    const sent = async () => (await sql<{ id: string }>("select id from check_ins_sent where user_id = $1 order by sent_at", [user.id])).map((r) => r.id.split(":")[0]);
+    for (const time of ["09:45", "09:51", "09:52", "10:00", "10:01", "10:30", "10:31"]) await sendCheckIns(at(time));
+    expect(await sent()).toEqual(["soon", "start", "check"]);
+    await updateDaySettings(user.id, { checkIns: false });
+    expect((await checkIns(user, at("09:55"))).map((c) => c.kind)).not.toContain("start");
   });
 
   it("gives 15 more minutes and shifts what follows", async () => {

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronRight, CreditCard, Flame, PartyPopper, Trash2, XCircle } from "lucide-react";
+import { ChevronRight, CreditCard, Flame, Lock, PartyPopper, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { api, errorMessage } from "@/lib/client/api";
 import { PLATFORM_FEE_PERCENT } from "@/lib/catalog";
 import { formatMoney, plural } from "@/lib/format";
 import type { ChallengeView } from "@/lib/types";
-import { Lifelines, Stat, formatInZone } from "./bits";
+import { Lifelines, NextMiss, Stat, formatInZone } from "./bits";
 import { Countdown } from "./countdown";
 import { DemoTimeMachine } from "./demo-time-machine";
 import { PaymentDrawer } from "./payment-drawer";
@@ -30,6 +30,7 @@ export function ChallengeCard({ challenge: c, onChanged }: { challenge: Challeng
       <CardHeader>
         <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {notStarted ? `Starts ${startLabel(c)}` : `Day ${c.dayNumber} of ${c.days}`}
+          {c.rigid && <Lock className="size-3.5" aria-label="Rigid goal" />}
           {c.demo && (
             <Badge variant="outline" className="border-primary/40 text-[10px] text-primary">
               Demo
@@ -64,6 +65,8 @@ export function ChallengeCard({ challenge: c, onChanged }: { challenge: Challeng
           />
           <Stat label="Lifelines" value={<Lifelines left={c.lifelinesLeft} total={c.lifelines} />} />
         </div>
+
+        <NextMiss challenge={c} />
 
         {c.nextDeadline && (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-primary/10 px-3 py-2.5 ring-1 ring-primary/25">

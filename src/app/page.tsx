@@ -76,7 +76,8 @@ export default function HomePage() {
             <h3 className="font-semibold">Late still costs you</h3>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Miss a deadline and a slice of your deposit is forfeited on the spot, split the same way: charity and
-              FollowThru. Check in before midnight and you dodge the strike. Miss the whole day and a lifeline is gone.
+              FollowThru. Check in before midnight and you dodge the strike. Miss whole days and your deposit goes the way you chose: all at once, in steps with
+              a warning each time, or a share for every missed day.
             </p>
           </article>
           <article className="rounded-2xl bg-card/70 p-5 ring-1 ring-border">
@@ -87,10 +88,10 @@ export default function HomePage() {
             </p>
           </article>
           <article className="rounded-2xl bg-card/70 p-5 ring-1 ring-border">
-            <h3 className="font-semibold">Quitting is allowed. It isn&apos;t free.</h3>
+            <h3 className="font-semibold">Flexible or rigid. You choose once.</h3>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              You confirm twice. Whatever is left of your deposit is forfeited immediately, and the goal ends. No refunds for
-              changing your mind.
+              A flexible goal can be quit, and whatever is left of your deposit is forfeited on the spot. A rigid goal
+              can&apos;t be quit at all. You pick at the start and it never changes.
             </p>
           </article>
         </section>

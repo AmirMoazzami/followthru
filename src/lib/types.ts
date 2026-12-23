@@ -1,7 +1,7 @@
 import type { Charity } from "./catalog";
-import type { ChallengeStatus, DayState, TaskKind, TaskStatus } from "./engine";
+import type { ChallengeStatus, DayState, ForfeitPlan, TaskKind, TaskStatus } from "./engine";
 
-export type { ChallengeStatus, DayState, TaskKind, TaskStatus };
+export type { ChallengeStatus, DayState, ForfeitPlan, TaskKind, TaskStatus };
 
 export interface UserView {
   id: string;
@@ -89,6 +89,13 @@ export interface ChallengeView {
   lifelines: number;
   lifelinesLeft: number;
   strikes: number;
+  /** No quitting once the deposit is in. */
+  rigid: boolean;
+  forfeitPlan: ForfeitPlan;
+  forfeitSteps: number;
+  forfeitPct: number;
+  /** What the next missed day would take. */
+  nextMissCents: number;
   streak: number;
   charity: Charity;
   tasks: TaskView[];
@@ -146,6 +153,30 @@ export interface TodoView {
   status: "open" | "done";
   postponedCount: number;
   doneAt: string | null;
+  /** When the user said they were on it. */
+  startedAt: string | null;
+  /** How often it was snoozed since it was last started or moved. */
+  snoozedCount: number;
+}
+
+export type CheckInAction = "on_it" | "done" | "more" | "snooze" | "later" | "keep" | "start_day";
+
+/** Something to ask or tell the user at a certain moment, on whatever device they have with them. */
+export interface CheckInView {
+  /** Changes whenever the time does, so a device never shows the same one twice. */
+  id: string;
+  at: string;
+  /** "sync" shows nothing: it only means the day may look different after that moment. */
+  kind: "soon" | "start" | "check" | "goal" | "goal_late" | "rebuilt" | "evening" | "news" | "sync";
+  title: string;
+  body: string;
+  /** The page to open on a tap. */
+  path: string;
+  actions: { id: CheckInAction; label: string }[];
+  todoId?: string;
+  challengeId?: string;
+  taskId?: string;
+  rebuildId?: string;
 }
 
 export interface DaySettingsView {
@@ -154,6 +185,8 @@ export interface DaySettingsView {
   eveningMinutes: number;
   /** Rebuild the rest of the day when something is missed. */
   autoReplan: boolean;
+  /** Ask "are you on it?" when something is due to start. */
+  checkIns: boolean;
   wakeAlarm: boolean;
   wakeMusicUrl: string;
   /** Which time boxes put an Android phone in Do Not Disturb. */
@@ -170,6 +203,8 @@ export interface DayStartResult {
   /** How many of today's to-dos were left over from earlier days. */
   carried: number;
   today: TodoView[];
+  /** The goal task that comes before everything else today. */
+  goal: { title: string; dueLabel: string; atStakeCents: number } | null;
 }
 
 export interface MemoryView {
@@ -214,5 +249,7 @@ export interface PublicConfig {
   demoLoginEnabled: boolean;
   coachProvider: CoachProvider;
   voiceEnabled: boolean;
+  /** iPhones get check-ins from the server, so they don't have to be set on the phone too. */
+  pushEnabled: boolean;
   platformFeePercent: number;
 }

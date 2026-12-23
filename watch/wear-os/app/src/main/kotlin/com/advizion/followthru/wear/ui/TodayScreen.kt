@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
@@ -91,7 +92,8 @@ private fun TodayList(
 ) {
     val tick by rememberMinuteTicker()
     val serverNow = tick.plus(state.clockOffset)
-    val challenges = state.today.challenges
+    // The most money first.
+    val challenges = state.today.challenges.sortedByDescending { it.atStakeCents }
 
     // Once a deadline on screen passes, its task flips to overdue on the server: fetch again.
     val soonestDeadline = challenges.mapNotNull { parseInstantOrNull(it.nextDeadline?.dueAt) }.minOrNull()
@@ -107,12 +109,9 @@ private fun TodayList(
         state.refreshError?.let { error ->
             item(key = "refresh-error") { RefreshFailed(error, onRetry) }
         }
-        if (day != null) {
-            if (!day.started) item(key = "start-day") { StartDayButton(onStartDay) }
-            items(day.todos, key = { "todo-${it.id}" }) { todo -> TodoButton(todo) { onTodoClick(todo) } }
-            item(key = "talk") { TalkButton(onTalk) }
-        }
+        if (day != null && !day.started) item(key = "start-day") { StartDayButton(onStartDay) }
         if (challenges.isEmpty()) {
+            dayItems(day, onTodoClick, onTalk)
             item(key = "empty-title") {
                 Text(
                     text = stringResource(R.string.today_empty_title),
@@ -150,6 +149,7 @@ private fun TodayList(
                     }
                 }
             }
+            dayItems(day, onTodoClick, onTalk)
             item(key = "new-bet") {
                 Button(
                     onClick = onNewBet,
@@ -168,6 +168,13 @@ private fun TodayList(
             )
         }
     }
+}
+
+/** To-dos come after goals: the money comes first. */
+private fun ScalingLazyListScope.dayItems(day: WatchDay?, onTodoClick: (WatchTodo) -> Unit, onTalk: () -> Unit) {
+    if (day == null) return
+    items(day.todos, key = { "todo-${it.id}" }) { todo -> TodoButton(todo) { onTodoClick(todo) } }
+    item(key = "talk") { TalkButton(onTalk) }
 }
 
 @Composable

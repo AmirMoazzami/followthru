@@ -41,6 +41,8 @@ import com.advizion.followthru.wear.FollowThruViewModel
 import com.advizion.followthru.wear.R
 import com.advizion.followthru.wear.SessionState
 import com.advizion.followthru.wear.TodayUiState
+import com.advizion.followthru.wear.CheckIns
+import com.advizion.followthru.wear.data.DayAct
 import com.advizion.followthru.wear.data.Challenge
 import com.advizion.followthru.wear.data.PaymentMode
 import com.advizion.followthru.wear.data.QuickBetStatus
@@ -50,6 +52,8 @@ import com.advizion.followthru.wear.data.WatchOptions
 import com.advizion.followthru.wear.data.WatchTask
 import com.advizion.followthru.wear.ui.theme.Brand
 import com.advizion.followthru.wear.ui.theme.FollowThruTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val COACH_INPUT_KEY = "message"
 
@@ -104,9 +108,9 @@ private fun SignedIn(viewModel: FollowThruViewModel, userName: String?) {
 
     val today by viewModel.today.collectAsStateWithLifecycle()
     val day by viewModel.day.collectAsStateWithLifecycle()
-    LaunchedEffect(today, day) {
-        val loaded = today as? TodayUiState.Loaded ?: return@LaunchedEffect
-        DeadlineAlarms.schedule(context, loaded.today, day)
+    LaunchedEffect(day) {
+        val loaded = day ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) { CheckIns.sync(context, loaded) }
     }
 
     val navController = rememberSwipeDismissableNavController()
@@ -146,7 +150,7 @@ private fun SignedIn(viewModel: FollowThruViewModel, userName: String?) {
             TodoScreen(
                 todo = day?.todos?.firstOrNull { it.id == todoId },
                 onAnswer = { answer ->
-                    viewModel.answerTodo(todoId, answer)
+                    viewModel.act(DayAct(action = answer, todoId = todoId))
                     navController.navigate("day-result") { popUpTo("today") }
                 },
                 onBack = { navController.popBackStack() },

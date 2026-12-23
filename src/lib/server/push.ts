@@ -6,6 +6,8 @@ import { sql } from "./db";
 export interface PushMessage {
   title: string;
   body: string;
+  /** Which set of buttons the iPhone shows under it. */
+  category?: string;
   data?: Record<string, string>;
 }
 
@@ -89,7 +91,7 @@ async function sendApns(token: string, message: PushMessage): Promise<SendResult
     });
     req.end(
       JSON.stringify({
-        aps: { alert: { title: message.title, body: message.body }, sound: "default" },
+        aps: { alert: { title: message.title, body: message.body }, sound: "default", ...(message.category ? { category: message.category } : {}) },
         ...(message.data ?? {}),
       }),
     );

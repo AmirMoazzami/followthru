@@ -7,6 +7,8 @@
     <!-- The wake-up alarm. Google Play asks for a declaration that alarms are a core feature. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Check-ins go on after the watch restarts. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <uses-feature android:name="android.hardware.type.watch" />
 
@@ -27,8 +29,12 @@
             android:value="true" />
 
         <receiver
-            android:name=".ui.DeadlineReceiver"
-            android:exported="false" />
+            android:name=".CheckInReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <activity
             android:name=".MainActivity"

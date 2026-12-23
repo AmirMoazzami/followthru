@@ -4,6 +4,10 @@ import {
   CATEGORIES,
   CHARITIES,
   DEFAULT_COACH_DUE_MINUTES,
+  DEFAULT_FORFEIT_PCT,
+  DEFAULT_FORFEIT_STEPS,
+  FORFEIT_PCT_OPTIONS,
+  FORFEIT_STEP_OPTIONS,
   LATE_PENALTY_OPTIONS,
   LIFELINE_OPTIONS,
   MAX_STAKE_CENTS,
@@ -50,6 +54,18 @@ export const createChallengeSchema = z.object({
     .number()
     .int()
     .refine((v) => LIFELINE_OPTIONS.includes(v), "Unsupported lifelines"),
+  rigid: z.boolean().default(false),
+  forfeitPlan: z.enum(["all", "steps", "daily"]).default("all"),
+  forfeitSteps: z
+    .number()
+    .int()
+    .refine((v) => FORFEIT_STEP_OPTIONS.includes(v), "Unsupported number of steps")
+    .default(DEFAULT_FORFEIT_STEPS),
+  forfeitPct: z
+    .number()
+    .int()
+    .refine((v) => FORFEIT_PCT_OPTIONS.includes(v), "Unsupported daily share")
+    .default(DEFAULT_FORFEIT_PCT),
   charityId,
   timezone: z.string().max(64).optional(),
 });

@@ -13,7 +13,9 @@ test("make a demo deposit, miss a deadline, check in, ask the coach, then quit",
 
   await page.getByRole("textbox", { name: "Task 1", exact: true }).fill("Run 3 km");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /^Flexible/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /^All at once/ }).click();
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.getByRole("checkbox", { name: "I understand the terms" }).click();
@@ -47,4 +49,35 @@ test("make a demo deposit, miss a deadline, check in, ask the coach, then quit",
   await page.getByRole("button", { name: /Quit and donate/ }).click();
   await expect(page.getByText("You quit this goal.")).toBeVisible();
   await expect(page.getByText(/went to American Cancer Society/).first()).toBeVisible();
+});
+
+test("a rigid goal takes the deposit in steps, warns first, and can't be quit", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("demo-sign-in").click();
+  // The landing page has a link with the same name.
+  await expect(page.getByRole("heading", { name: "No active goal." })).toBeVisible();
+  await page.getByRole("link", { name: "Deposit and start" }).click();
+  await page.getByLabel("Your goal").fill("Write a book");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("textbox", { name: "Task 1", exact: true }).fill("Write 500 words");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("group", { name: "Lifelines" }).getByRole("button", { name: "None" }).click();
+  await page.getByRole("button", { name: /^Rigid/ }).click();
+  await expect(page.getByText("It can never be changed later.")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: /^In steps/ }).click();
+  await page.getByRole("button", { name: "3 steps" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByText("Rigid: no way out")).toBeVisible();
+  await page.getByRole("checkbox", { name: "I understand the terms" }).click();
+  await expect(page.getByTestId("place-bet")).toBeDisabled();
+  await page.getByRole("checkbox", { name: "I understand there is no way out" }).click();
+  await page.getByTestId("place-bet").click();
+  await page.getByRole("button", { name: "Make my demo deposit" }).click();
+
+  await expect(page.getByRole("heading", { name: "Write a book" })).toBeVisible();
+  await expect(page.getByText(/Your next missed day takes \$33/)).toBeVisible();
+  await expect(page.getByText("so it can't be quit or changed")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Quit this goal" })).toHaveCount(0);
 });

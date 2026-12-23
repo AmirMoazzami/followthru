@@ -12,7 +12,7 @@ import com.advizion.followthru.wear.data.ApiException
 import com.advizion.followthru.wear.data.BetTemplate
 import com.advizion.followthru.wear.data.Charity
 import com.advizion.followthru.wear.data.CheckInResult
-import com.advizion.followthru.wear.data.DayAnswer
+import com.advizion.followthru.wear.data.DayAct
 import com.advizion.followthru.wear.data.PairStartResponse
 import com.advizion.followthru.wear.data.PairStatus
 import com.advizion.followthru.wear.data.QuickBetRequest
@@ -328,7 +328,7 @@ class FollowThruViewModel(
 
     fun startDay() = runDayAction { api.startDay() }
 
-    fun answerTodo(todoId: String, answer: DayAnswer) = runDayAction { api.answerTodo(todoId, answer) }
+    fun act(act: DayAct) = runDayAction { api.act(act) }
 
     fun talk(said: String) {
         val text = clampCoachMessage(said)

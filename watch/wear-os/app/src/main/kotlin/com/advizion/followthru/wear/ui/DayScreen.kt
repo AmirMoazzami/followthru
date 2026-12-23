@@ -16,10 +16,11 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.input.RemoteInputIntentHelper
 import com.advizion.followthru.wear.Async
 import com.advizion.followthru.wear.R
-import com.advizion.followthru.wear.data.DayAnswer
+import com.advizion.followthru.wear.data.DayAct
 import com.advizion.followthru.wear.data.WatchDay
 import com.advizion.followthru.wear.data.WatchTodo
 import com.advizion.followthru.wear.ui.theme.Brand
+import java.time.Instant
 
 private const val TALK_INPUT_KEY = "said"
 
@@ -72,8 +73,12 @@ fun TalkButton(onClick: () -> Unit) {
 }
 
 @Composable
-fun TodoScreen(todo: WatchTodo?, onAnswer: (DayAnswer) -> Unit, onBack: () -> Unit) {
-    ListScreen(title = stringResource(R.string.day_did_you)) {
+fun TodoScreen(todo: WatchTodo?, onAnswer: (String) -> Unit, onBack: () -> Unit) {
+    val now = Instant.now()
+    val end = parseInstantOrNull(todo?.endAt)
+    // Until it is started or over, the question is whether to begin.
+    val waiting = todo != null && !todo.onIt && end != null && now.isBefore(end)
+    ListScreen(title = stringResource(if (waiting) R.string.day_on_it_question else R.string.day_did_you)) {
         if (todo == null) {
             item { Text(stringResource(R.string.day_gone), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
             item { FilledTonalButton(onClick = onBack, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.back)) }) }
@@ -82,19 +87,22 @@ fun TodoScreen(todo: WatchTodo?, onAnswer: (DayAnswer) -> Unit, onBack: () -> Un
         item {
             Text(todo.title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
+        val first = if (waiting) DayAct.ON_IT to R.string.day_on_it else DayAct.DONE to R.string.day_done
+        val others = if (waiting) {
+            listOf(DayAct.SNOOZE to R.string.day_snooze, DayAct.DONE to R.string.day_done, DayAct.LATER to R.string.day_later)
+        } else {
+            listOf(DayAct.MORE to R.string.day_more, DayAct.LATER to R.string.day_later)
+        }
         item {
             Button(
-                onClick = { onAnswer(DayAnswer.DONE) },
+                onClick = { onAnswer(first.first) },
                 modifier = Modifier.fillMaxWidth(),
                 icon = { ButtonIcon(R.drawable.ic_check) },
-                label = { Text(stringResource(R.string.day_done)) },
+                label = { Text(stringResource(first.second)) },
             )
         }
-        item {
-            FilledTonalButton(onClick = { onAnswer(DayAnswer.MORE) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.day_more)) })
-        }
-        item {
-            FilledTonalButton(onClick = { onAnswer(DayAnswer.LATER) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.day_later)) })
+        others.forEach { (action, label) ->
+            item { FilledTonalButton(onClick = { onAnswer(action) }, modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(label)) }) }
         }
     }
 }

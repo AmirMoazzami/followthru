@@ -2,10 +2,11 @@ import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
 import { createDemoUser } from "@/lib/server/auth";
 import { activateChallenge, createChallenge } from "@/lib/server/challenges";
+import { sendCheckIns } from "@/lib/server/check-ins";
 import { sql } from "@/lib/server/db";
 import { createJournalEntry, deleteJournalEntry, listJournal, updateJournalEntry } from "@/lib/server/journal";
 import {
-  createTodo, createTodoSchema, deleteTodo, listTodos, postponeTodo, replanTodos, sendTodoReminders, updateTodo,
+  createTodo, createTodoSchema, deleteTodo, listTodos, postponeTodo, replanTodos, updateTodo,
 } from "@/lib/server/todos";
 
 const zone = "America/Los_Angeles";
@@ -68,22 +69,24 @@ describe("to-dos", () => {
     const kinds = async () =>
       (await sql<{ kind: string }>("select kind from notifications where user_id = $1 order by created_at", [user.id])).map((r) => r.kind);
     await add(user, at("14:40"), { title: "Right now" });
-    await sendTodoReminders(at("14:41"));
-    await sendTodoReminders(at("14:45"));
+    await sendCheckIns(at("14:41"));
+    await sendCheckIns(at("14:45"));
     expect(await kinds()).toEqual([]);
-    await sendTodoReminders(at("14:51"));
-    await sendTodoReminders(at("14:52"));
+    await sendCheckIns(at("14:51"));
+    await sendCheckIns(at("14:52"));
     expect(await kinds()).toEqual(["todo_reminder"]);
     const [now] = (await listTodos(user, at("15:00"))).filter((t) => t.title === "Right now");
     await deleteTodo(user, now.id);
-    await sendTodoReminders(at("15:31"));
-    await sendTodoReminders(at("15:32"));
+    await sendCheckIns(at("15:31"));
+    await sendCheckIns(at("15:32"));
     expect(await kinds()).toEqual(["todo_reminder", "todo_overdue"]);
     const moved = await postponeTodo(user, todo.id, "later", at("15:35"));
-    await sendTodoReminders(new Date(Date.parse(moved.todo.scheduledAt) - 60_000));
+    await sendCheckIns(new Date(Date.parse(moved.todo.scheduledAt) - 60_000));
     expect((await kinds()).filter((k) => k === "todo_reminder")).toHaveLength(2);
     await updateTodo(user, todo.id, { done: true }, at("16:20"));
-    expect(await sendTodoReminders(at("18:00"))).toBe(0);
+    const count = (await kinds()).length;
+    await sendCheckIns(at("18:00"));
+    expect(await kinds()).toHaveLength(count);
   });
 
   it("completes, reopens, rejects past times and hides other people's to-dos", async () => {

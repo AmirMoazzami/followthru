@@ -1,6 +1,7 @@
 import "server-only";
 import { APP_NAME, PLATFORM_FEE_PERCENT } from "@/lib/catalog";
 import type { CoachProvider, PublicConfig } from "@/lib/types";
+import { pushConfigured } from "./push";
 
 function env(name: string): string | null {
   const value = process.env[name]?.trim();
@@ -75,6 +76,7 @@ export function publicConfig(): PublicConfig {
     demoLoginEnabled: serverConfig.demoLoginEnabled(),
     coachProvider: coachProvider(),
     voiceEnabled: serverConfig.awsAiRegion() !== null,
+    pushEnabled: pushConfigured(),
     platformFeePercent: PLATFORM_FEE_PERCENT,
   };
 }

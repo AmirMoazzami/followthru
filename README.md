@@ -26,9 +26,12 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Deposit $5–$1000, 3–180 days, up to 5 tasks, plus a daily coach check-in.
 - Up to 3 live goals.
 - Late penalty is a percent of the original deposit, taken when the deadline passes. Checking in before local midnight marks the task late and avoids a strike.
-- A day still open at local midnight is a strike. Lifelines (0–3, default 1) absorb strikes. One more miss fails the goal.
+- A day still open at local midnight is one missed day, however many tasks were open. Lifelines (0–3, default 1) absorb missed days for free.
+- After that, the deposit is taken the way the user chose at the start: **all at once** (the goal ends), **in 2–5 steps** with a warning before each (the last step ends the goal), or **a share (5–25%) for every missed day** until nothing is left. What was taken is never returned.
+- A goal is **flexible** (it can be quit) or **rigid** (it can't, and `POST /api/challenges/:id/quit` answers 403). Neither choice can be changed after the goal is created.
+- Up to 3 goals can run at once, each with its own deposit and rules.
 - Burning the whole deposit on late penalties fails it as drained.
-- Finishing refunds whatever is left of the deposit. Quitting an active goal forfeits the rest after you type `QUIT`.
+- Finishing refunds whatever is left of the deposit. Quitting an active flexible goal forfeits the rest after you type `QUIT`.
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
 - Demo goals can jump the clock from the goal screen. Real goals cannot.
 

@@ -9,6 +9,9 @@ struct FollowThruWatchApp: App {
             RootView()
                 .environmentObject(model)
         }
+        #if os(watchOS)
+        .backgroundTask(.appRefresh("check-ins")) { await model.backgroundRefresh() }
+        #endif
     }
 }
 

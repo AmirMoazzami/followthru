@@ -15,6 +15,8 @@ val FollowThruJson: Json = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
     encodeDefaults = true
+    // The server takes a missing field, not a null one.
+    explicitNulls = false
 }
 
 const val PLATFORM_WEAR_OS = "wearos"
@@ -279,7 +281,47 @@ data class WatchDay(
     val wakeAt: String? = null,
     val todos: List<WatchTodo> = emptyList(),
     val doneCount: Int = 0,
+    /** What to ask or say, and when, in order. */
+    val checkIns: List<CheckIn> = emptyList(),
 )
+
+/** One question or message for a certain moment. Its [id] changes whenever the moment does. */
+@Serializable
+data class CheckIn(
+    val id: String,
+    val at: String,
+    /** `sync` shows nothing: the day may look different after that moment, so ask the server again. */
+    val kind: String = "",
+    val title: String = "",
+    val body: String = "",
+    val actions: List<CheckInButton> = emptyList(),
+    val todoId: String? = null,
+    val challengeId: String? = null,
+    val taskId: String? = null,
+    val rebuildId: String? = null,
+)
+
+@Serializable
+data class CheckInButton(val id: String, val label: String)
+
+/** One tap on a check-in, for `POST /api/watch/day/act`. */
+@Serializable
+data class DayAct(
+    val action: String,
+    val todoId: String? = null,
+    val challengeId: String? = null,
+    val taskId: String? = null,
+    val rebuildId: String? = null,
+) {
+    companion object {
+        const val ON_IT = "on_it"
+        const val DONE = "done"
+        const val MORE = "more"
+        const val SNOOZE = "snooze"
+        const val LATER = "later"
+        const val START_DAY = "start_day"
+    }
+}
 
 @Serializable
 data class WatchTodo(
@@ -289,17 +331,9 @@ data class WatchTodo(
     val endAt: String = "",
     val timeLabel: String = "",
     val priority: Int = 2,
+    /** The user said they were on it. */
+    val onIt: Boolean = false,
 )
-
-@Serializable
-enum class DayAnswer {
-    @SerialName("done") DONE,
-    @SerialName("more") MORE,
-    @SerialName("later") LATER,
-}
-
-@Serializable
-data class DayAnswerRequest(val todoId: String, val answer: DayAnswer)
 
 @Serializable
 data class DayTalkRequest(val text: String)

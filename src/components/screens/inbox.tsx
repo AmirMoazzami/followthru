@@ -25,7 +25,7 @@ export function InboxScreen() {
     <div className="space-y-4">
       <PageHeader
         title="Inbox"
-        subtitle={data?.unread ? `${data.unread} unread` : "Deadlines, penalties and payouts."}
+        subtitle={data?.unread ? `${data.unread} unread` : "Deadlines, missed days, penalties and payouts."}
         action={
           data && data.unread > 0 ? (
             <Button

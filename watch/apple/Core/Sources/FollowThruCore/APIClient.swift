@@ -160,8 +160,8 @@ public struct APIClient: Sendable {
         try await send("POST", "api/watch/day/start")
     }
 
-    public func answerTodo(id: String, answer: DayAnswer) async throws -> WatchDay {
-        try await send("POST", "api/watch/day/answer", body: DayAnswerRequest(todoId: id, answer: answer))
+    public func act(_ act: DayAct) async throws -> WatchDay {
+        try await send("POST", "api/watch/day/act", body: act)
     }
 
     public func talk(_ text: String) async throws -> WatchDay {

@@ -1,5 +1,8 @@
 import Foundation
 import UserNotifications
+#if os(watchOS)
+import WatchKit
+#endif
 #if canImport(FollowThruCore)
 import FollowThruCore
 #endif
@@ -113,9 +116,13 @@ final class WatchModel: ObservableObject {
 
     private var client: APIClient
     private var pairingTask: Task<Void, Never>?
+    private var taps: CheckInTaps?
 
     init() {
         client = APIClient(baseURL: WatchConfig.baseURL)
+        let taps = CheckInTaps { [weak self] action, info in await self?.tapped(action, info: info) }
+        self.taps = taps
+        UNUserNotificationCenter.current().delegate = taps
         if let stored = WatchKeychain.load() {
             client = client.withToken(stored.token)
             userName = stored.name
@@ -159,7 +166,7 @@ final class WatchModel: ObservableObject {
             if !payload.user.name.isEmpty { userName = payload.user.name }
             // Goals still show when the day can't load.
             if let next = try? await client.day() { day = next }
-            scheduleAlarms(payload)
+            scheduleCheckIns()
         } catch APIError.unauthorized {
             signOutLocally()
         } catch {
@@ -171,8 +178,8 @@ final class WatchModel: ObservableObject {
         await changeDay { try await $0.startDay() }
     }
 
-    func answer(_ todoId: String, _ answer: DayAnswer) async {
-        await changeDay { try await $0.answerTodo(id: todoId, answer: answer) }
+    func act(_ act: DayAct) async {
+        await changeDay { try await $0.act(act) }
     }
 
     func talk(_ text: String) async {
@@ -188,7 +195,7 @@ final class WatchModel: ObservableObject {
             day = next
             banner = next.message
             route = .today
-            if let today { scheduleAlarms(today) }
+            scheduleCheckIns()
         } catch APIError.unauthorized {
             signOutLocally()
         } catch {
@@ -288,6 +295,7 @@ final class WatchModel: ObservableObject {
 
     func signOutLocally() {
         WatchKeychain.clear()
+        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         client = APIClient(baseURL: WatchConfig.baseURL)
         today = nil
         day = nil
@@ -303,43 +311,108 @@ final class WatchModel: ObservableObject {
         return (challenge, task)
     }
 
-    private func scheduleAlarms(_ payload: TodayPayload) {
+    // MARK: Check-ins
+
+    /// Sets every check-in the watch knows about, so they ring with the app closed and offline.
+    private func scheduleCheckIns() {
+        guard let day else { return }
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        center.setNotificationCategories(Set(DayAction.sets.map { set in
+            UNNotificationCategory(
+                identifier: category(set),
+                actions: set.map { UNNotificationAction(identifier: $0.rawValue, title: $0.label) },
+                intentIdentifiers: []
+            )
+        }))
         center.removeAllPendingNotificationRequests()
-        let now = Date()
-        let upcoming = payload.upcomingTasks(after: now).prefix(12)
-        for (index, item) in upcoming.enumerated() {
-            let fire = item.task.dueAt.addingTimeInterval(-30 * 60)
-            let delay = fire.timeIntervalSince(now)
-            guard delay > 5 else { continue }
-            let content = UNMutableNotificationContent()
-            content.title = item.task.title
-            content.body = item.challenge.title
-            content.sound = .default
-            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
-            let request = UNNotificationRequest(identifier: "deadline-\(index)", content: content, trigger: trigger)
-            center.add(request)
+        for checkIn in day.checkIns where checkIn.kind != "sync" {
+            ring(center, checkIn)
         }
-        for (index, todo) in (day?.todos ?? []).prefix(20).enumerated() {
-            ring(center, id: "todo-\(index)", at: todo.endAt, title: "Did you do it?", body: todo.title)
-        }
-        if let wakeAt = day?.wakeAt {
+        if let wakeAt = day.wakeAt {
             // Keeps ringing until the day is started, which schedules everything again.
             for minutes in [0, 1, 2, 4, 7, 10] {
-                ring(center, id: "wake-\(minutes)", at: wakeAt.addingTimeInterval(Double(minutes) * 60), title: "Time to get up", body: "Tap to start your day.")
+                let at = wakeAt.addingTimeInterval(Double(minutes) * 60)
+                ring(center, id: "wake-\(minutes)", at: at, title: "Time to get up", body: "Tap to start your day.", actions: [.startDay], info: [:])
             }
+        }
+        // After a miss the server lays the day out again, so look then.
+        #if os(watchOS)
+        if let next = day.checkIns.first(where: { $0.at.timeIntervalSinceNow > 5 && ($0.kind == "sync" || $0.kind == "start") }) {
+            WKApplication.shared().scheduleBackgroundRefresh(withPreferredDate: next.at.addingTimeInterval(5), userInfo: "check-ins" as NSString) { _ in }
+        }
+        #endif
+    }
+
+    /// Runs with the app closed, when the system gives the watch a moment.
+    func backgroundRefresh() async {
+        guard client.hasToken, let next = try? await client.day() else { return }
+        let known = Set((day?.checkIns ?? []).map(\.id))
+        day = next
+        scheduleCheckIns()
+        // Something that happened just now, such as a rearranged day, has no alarm of its own yet.
+        for checkIn in next.checkIns where !known.contains(checkIn.id) && ["rebuilt", "news"].contains(checkIn.kind) && checkIn.at <= Date() {
+            ring(.current(), checkIn, now: true)
         }
     }
 
-    private func ring(_ center: UNUserNotificationCenter, id: String, at: Date, title: String, body: String) {
+    private func category(_ actions: [DayAction]) -> String {
+        actions.map(\.rawValue).joined(separator: "-")
+    }
+
+    private func ring(_ center: UNUserNotificationCenter, _ checkIn: CheckIn, now: Bool = false) {
+        let ids = ["todoId": checkIn.todoId, "challengeId": checkIn.challengeId, "taskId": checkIn.taskId, "rebuildId": checkIn.rebuildId]
+        ring(
+            center,
+            id: checkIn.id,
+            at: now ? Date().addingTimeInterval(6) : checkIn.at,
+            title: checkIn.title,
+            body: checkIn.body,
+            actions: checkIn.actions.compactMap { DayAction(rawValue: $0.id) },
+            info: ids.compactMapValues { $0 }
+        )
+    }
+
+    private func ring(_ center: UNUserNotificationCenter, id: String, at: Date, title: String, body: String, actions: [DayAction], info: [String: String]) {
         let delay = at.timeIntervalSinceNow
         guard delay > 5 else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = .default
+        content.userInfo = info
+        if !actions.isEmpty { content.categoryIdentifier = category(actions) }
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    /// A button on a notification, or a tap on it.
+    fileprivate func tapped(_ actionId: String, info: [String: String]) async {
+        guard client.hasToken else { return }
+        guard let action = DayAction(rawValue: actionId) else {
+            await refresh()
+            return
+        }
+        await act(DayAct(action: action, todoId: info["todoId"], challengeId: info["challengeId"], taskId: info["taskId"], rebuildId: info["rebuildId"]))
+        // The goal list may have changed too.
+        if info["challengeId"] != nil { await refresh() }
+    }
+}
+
+/// Passes taps on notifications to the model. The system keeps only a weak reference, so the model holds it.
+final class CheckInTaps: NSObject, UNUserNotificationCenterDelegate {
+    private let onTap: @MainActor (String, [String: String]) async -> Void
+
+    init(onTap: @escaping @MainActor (String, [String: String]) async -> Void) {
+        self.onTap = onTap
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let info = response.notification.request.content.userInfo as? [String: String] ?? [:]
+        await onTap(response.actionIdentifier, info)
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
     }
 }
