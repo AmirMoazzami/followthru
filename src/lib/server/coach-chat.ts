@@ -2,10 +2,11 @@ import "server-only";
 import type { CoachMessageView } from "@/lib/types";
 import { buildView, coachCheckIn, loadLiveBundles } from "./challenges";
 import type { ChatTurn } from "./ai";
-import { coachFeedback, coachReply, type CoachContext } from "./coach";
+import { coachFeedback, coachReply, coachWarning, type CoachContext } from "./coach";
 import { coachProvider } from "./config";
 import { local, type Person } from "./day-settings";
 import { iso, sql } from "./db";
+import { focusToday, logSaid, noGoFacts, noGoList } from "./focus";
 import { DateTime } from "luxon";
 import { newId } from "./ids";
 import { listJournal } from "./journal";
@@ -18,7 +19,7 @@ export function mapCoachMessage(r: Record<string, unknown>): CoachMessageView {
     id: String(r.id),
     role: r.role === "assistant" ? "assistant" : "user",
     content: String(r.content),
-    kind: r.kind === "checkin" || r.kind === "feedback" || r.kind === "followup" ? r.kind : "chat",
+    kind: r.kind === "checkin" || r.kind === "feedback" || r.kind === "followup" || r.kind === "warning" ? r.kind : "chat",
     createdAt: iso(r.created_at)!,
   };
 }
@@ -35,12 +36,15 @@ type CoachUser = Person & { name: string };
 
 /** Everything the coach knows: goals and money, today's plan, recent journal entries, and what it remembers. */
 async function coachContext(user: CoachUser, about: string, now: Date) {
-  const [bundles, todos, journal, memories] = await Promise.all([
+  const [bundles, todos, journal, memories, noGo, focus] = await Promise.all([
     loadLiveBundles(user.id, now),
     listTodos(user, now),
     listJournal(user.id),
     recall(user.id, about),
+    noGoList(user, now),
+    focusToday(user, now),
   ]);
+  const active = noGo.filter((n) => n.active);
   const { endOfDay } = local(now, user.timezone);
   const today = todos.filter((t) => t.status === "done" || Date.parse(t.scheduledAt) <= endOfDay);
   const clock = (at: string) => DateTime.fromISO(at, { zone: user.timezone }).toFormat("h:mm a");
@@ -54,6 +58,8 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
   const since = DateTime.fromJSDate(now, { zone: user.timezone }).minus({ days: 3 }).toISODate()!;
   const life = [
     `Today's to-dos: ${today.map((t) => `${t.title} (${progress(t)}${t.status !== "done" && t.postponedCount ? `, moved ${t.postponedCount}x` : ""})`).join("; ") || "none planned"}.`,
+    focus.text,
+    `No-go list, worst first: ${active.slice(0, 10).map((n) => `${n.label} (${noGoFacts(n)}${n.instead ? `, their plan for it: ${n.instead}` : ""})`).join("; ") || "empty"}.`,
     ...journal
       .filter((e) => e.date >= since)
       .slice(0, 4)
@@ -67,11 +73,12 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
     now,
     life,
     todos: today.filter((t) => t.status === "open").map((t) => ({ title: t.title, at: clock(t.scheduledAt) })),
+    noGo: active.map((n) => ({ label: n.label, facts: noGoFacts(n), instead: n.instead })),
   };
-  return { ctx, today, memories };
+  return { ctx, today, memories, slips: focus.slips };
 }
 
-export async function coachSays(userId: string, kind: "feedback" | "followup", text: string, now = new Date()): Promise<CoachMessageView> {
+export async function coachSays(userId: string, kind: "feedback" | "followup" | "warning", text: string, now = new Date()): Promise<CoachMessageView> {
   const [row] = await sql(
     "insert into coach_messages (id, user_id, role, content, kind, created_at) values ($1, $2, 'assistant', $3, $4, $5) returning *",
     [newId("msg"), userId, text, kind, now],
@@ -81,15 +88,22 @@ export async function coachSays(userId: string, kind: "feedback" | "followup", t
 
 /** How today is going, whenever the user asks and once every evening. */
 export async function giveFeedback(user: CoachUser, now = new Date()): Promise<CoachMessageView> {
-  const { ctx, today, memories } = await coachContext(user, "", now);
+  const { ctx, today, memories, slips } = await coachContext(user, "", now);
   const goalTasks = ctx.challenges.flatMap((c) => (c.status === "active" ? (c.today?.tasks ?? []) : [])).filter((t) => t.kind === "task");
   const { text } = await coachFeedback(ctx, {
     done: [...today.filter((t) => t.status === "done"), ...goalTasks.filter((t) => t.status === "done" || t.status === "late")].map((t) => t.title),
     open: [...today.filter((t) => t.status === "open"), ...goalTasks.filter((t) => ["upcoming", "overdue", "missed"].includes(t.status))].map((t) => t.title),
     moved: today.reduce((sum, t) => sum + t.postponedCount, 0),
     struggles: memories.filter((m) => m.memory.kind === "struggle").map((m) => m.memory.body),
+    slips,
   });
   return coachSays(user.id, "feedback", text, now);
+}
+
+/** Before the day gets going: what to stay clear of. */
+export async function giveWarning(user: CoachUser, now = new Date()): Promise<CoachMessageView> {
+  const { ctx } = await coachContext(user, "", now);
+  return coachSays(user.id, "warning", await coachWarning(ctx), now);
 }
 
 export async function handleCoachMessage(
@@ -116,6 +130,7 @@ export async function handleCoachMessage(
     .map((r): ChatTurn => ({ role: r.role === "assistant" ? "assistant" : "user", content: r.content }));
   const reply = await coachReply(ctx, history, message, checkin ? "checkin" : "chat");
   await rememberAll(user, reply.remember, now);
+  await logSaid(user, reply.distracted, now);
   for (const ref of reply.better) {
     const hit = memories.find((m) => m.ref === ref && m.memory.kind === "struggle");
     if (hit) await updateMemory(user.id, hit.memory.id, { resolved: true });

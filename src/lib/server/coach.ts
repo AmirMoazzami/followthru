@@ -6,6 +6,7 @@ import { formatCountdown, formatMoney, plural, timeInputToMinutes } from "@/lib/
 import type { ChallengeView, CoachProvider, TodayTaskView } from "@/lib/types";
 import { askJson, askModel, type ChatTurn } from "./ai";
 import { coachProvider } from "./config";
+import { saidDistractions } from "@/lib/distractions";
 
 export interface CoachContext {
   userName: string;
@@ -16,6 +17,8 @@ export interface CoachContext {
   life?: string;
   /** What is still open on today's list, in order, for the replies written without an AI. */
   todos?: { title: string; at: string }[];
+  /** What pulls them off their goals, worst first, for the same replies. */
+  noGo?: { label: string; facts: string; instead: string }[];
 }
 
 const SYSTEM_PROMPT = `You are Coach, the accountability coach inside FollowThru, an app where people deposit their own money and get it back when they reach their goal.
@@ -32,6 +35,7 @@ Style: direct, warm, zero fluff. Tough love, never cruel. Write like a great per
 - For daily check-ins: one-line verdict on today, one thing to keep, one thing to fix, the plan for tomorrow, then one short question.
 - Only suggest a deposit they can afford to lose, and never one when they mention money trouble or a hard time.
 - Only state what they told you or what the context shows. Don't guess why they are awake or what they are doing right now, and ask when you're not sure.
+- They keep a no-go list: what pulled them off their goals before. When they are about to work or ask what to do, warn them about the one or two most likely to get them now, by name, with how often or when it happens, and one concrete way to keep it out of reach. Use their own plan for it when they wrote one. Never shame them for a slip.
 - When a struggle or bad habit shows up in their plan, journal or misses, name it plainly and kindly, and give one small thing to try today.
 - Never invent tasks, numbers or deadlines that are not in the context.
 - You are not a doctor, therapist, lawyer or financial adviser. Never diagnose. For injuries, medical symptoms, eating disorders, low mood that lasts more than two weeks or anything risky, tell them to talk to a professional, and say health comes before any goal: a flexible one can be quit, and for a rigid one they should stop the activity and write to FollowThru support.
@@ -119,6 +123,9 @@ const replySchema = z.object({
   reply: z.string(),
   remember: z.array(memorySchema).describe("Only new things the user just told you. Empty when there is nothing new."),
   better: z.array(z.string()).describe("Refs like m3 of remembered struggles the user says are now over."),
+  distracted: z
+    .array(z.object({ by: z.string(), minutes: z.number().nullable() }))
+    .describe("Only what the user just said pulled them off their work, as 1 to 3 words like Instagram, using the no-go list's own word for the same thing. minutes only if they said how long. Leave these out of remember. Empty when there is nothing new."),
 });
 
 export interface CoachReply {
@@ -126,6 +133,7 @@ export interface CoachReply {
   provider: CoachProvider;
   remember: NewMemory[];
   better: string[];
+  distracted: { by: string; minutes: number | null }[];
 }
 
 export async function coachReply(
@@ -142,11 +150,26 @@ export async function coachReply(
   // Nothing said in a crisis turns into an automatic follow-up.
   const crisis = CRISIS.test(message);
   if (answer?.reply) {
-    return { text: stripMarkdown(answer.reply), provider: coachProvider(), remember: crisis ? [] : answer.remember, better: answer.better };
+    return { text: stripMarkdown(answer.reply), provider: coachProvider(), remember: crisis ? [] : answer.remember, better: answer.better, distracted: crisis ? [] : answer.distracted };
   }
   const remember = builtinMemories(message);
-  const text = builtinReply(ctx, message, mode) + (remember.length > 0 ? "\n\nI'll remember what you told me and check back on it tomorrow." : "");
-  return { text, provider: "builtin", remember, better: [] };
+  const distracted = crisis ? [] : saidDistractions(message);
+  const text = [
+    ...(distracted.length > 0 ? [slipReply(ctx, distracted.map((d) => d.by))] : []),
+    // Someone who just slipped needs the way back, not a general answer. A daily check-in still gets both.
+    ...(distracted.length === 0 || mode === "checkin" ? [builtinReply(ctx, message, mode)] : []),
+  ].join("\n\n") + (remember.length > 0 ? "\n\nI'll remember what you told me and check back on it tomorrow." : "");
+  return { text, provider: "builtin", remember, better: [], distracted };
+}
+
+function slipReply(ctx: CoachContext, by: string[]): string {
+  const plan = ctx.noGo?.find((n) => n.label === by[0] && n.instead)?.instead;
+  const next = ctx.todos?.[0];
+  return [
+    `${by.join(" and ")}: noted on your no-go list. Saying it is how it stops.`,
+    plan ? `Your plan for it: ${plan}` : `Put ${by.length > 1 ? "them" : "it"} out of reach now, before you sit back down.`,
+    next ? `Then give ${next.title} the next 25 minutes. Start a focus block so the time counts.` : "Then start a 25 minute focus block on the thing that matters most.",
+  ].join("\n");
 }
 
 const STRUGGLE =
@@ -163,6 +186,8 @@ export interface DayStats {
   open: string[];
   moved: number;
   struggles: string[];
+  /** What pulled them away today. */
+  slips: string[];
 }
 
 /** An honest look at one day, on request or every evening. */
@@ -174,7 +199,7 @@ export async function coachFeedback(ctx: CoachContext, stats: DayStats): Promise
       {
         role: "user",
         content: `Give me honest feedback on how I'm doing today. In under 130 words: what went well, what slipped (name it), a pattern or habit you notice if the context really shows one, how much of my money is still mine to win back if I have a deposit, and one thing to do differently tomorrow. If you remember a struggle, ask me about one of them at the end.
-Finished today: ${stats.done.join("; ") || "nothing yet"}. Still open: ${stats.open.join("; ") || "nothing"}. Moved because it wasn't done in time: ${stats.moved}.`,
+Finished today: ${stats.done.join("; ") || "nothing yet"}. Still open: ${stats.open.join("; ") || "nothing"}. Moved because it wasn't done in time: ${stats.moved}. Pulled away by: ${stats.slips.join("; ") || "nothing I logged"}.${stats.slips.length > 0 ? " Tell me my don'ts for tomorrow from that." : ""}`,
       },
     ],
     1200,
@@ -195,10 +220,38 @@ export function builtinFeedback(ctx: CoachContext, stats: DayStats): string {
   ];
   if (stats.done.length > 0) lines.push(`- Went well: ${stats.done.slice(0, 3).join(", ")}.`);
   if (stats.open.length > 0) lines.push(`- Slipped: ${stats.open.slice(0, 3).join(", ")}. Put the first one at the start of tomorrow.`);
+  if (stats.slips.length > 0) lines.push(`- Pulled you away: ${stats.slips.slice(0, 4).join(", ")}. That's your no-go list for tomorrow.`);
   if (stats.moved > 1) lines.push(`- ${stats.moved} things ran past their time. Give them longer boxes or plan fewer.`);
   if (mine > 0) lines.push(`${formatMoney(mine)} is still yours to win back.`);
   lines.push(stats.struggles[0] ? `You told me: "${stats.struggles[0]}" How was that today?` : "What got in your way most today?");
   return lines.join("\n");
+}
+
+/** The morning warning: what to stay clear of today, before it happens. */
+export async function coachWarning(ctx: CoachContext): Promise<string> {
+  const text = await askModel(
+    `${SYSTEM_PROMPT}\n\nContext:\n${describeContext(ctx)}`,
+    [
+      {
+        role: "user",
+        content: `Write my warning for today, before anything has gone wrong, in under 90 words. Name up to three things on my no-go list that are most likely to pull me away today, with when they usually get me if the context says so, and for each one concrete way to stay clear of it. Tie it to what I have planned today and the money that is still mine, if any. One "- " line per thing. No question at the end.`,
+      },
+    ],
+    800,
+  );
+  return text ? stripMarkdown(text) : builtinWarning(ctx);
+}
+
+const noGoLines = (ctx: CoachContext) => (ctx.noGo ?? []).slice(0, 3).map((n) => `- ${n.label}: ${n.facts}.${n.instead ? ` Your plan: ${n.instead}` : ""}`);
+
+export function builtinWarning(ctx: CoachContext): string {
+  const mine = liveBets(ctx).reduce((sum, c) => sum + c.atStakeCents, 0);
+  const first = ctx.todos?.[0];
+  return [
+    `Before you start, ${firstName(ctx.userName)}: these pulled you away before. Not today.`,
+    ...noGoLines(ctx),
+    `Put them out of reach now${first ? `, before ${first.title} at ${first.at}` : ""}.${mine > 0 ? ` ${formatMoney(mine)} is still yours. Keep it that way.` : ""}`,
+  ].join("\n");
 }
 
 const CRISIS = /suicid|kill myself|self[- ]?harm|end it all|want to die|hurt myself/i;
@@ -218,6 +271,12 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   const todos = ctx.todos ?? [];
   const asksForPlan = /\b(what should i do|what do i do|what now|what'?s next|today|plan|next)\b/.test(m) || m.trim().length < 4;
   const todoLines = todos.map((t) => `- ${t.title}: planned for ${t.at}`);
+  const noGo = noGoLines(ctx);
+  if (/\b(no[- ]?go|don'?ts|pitfalls?|distract\w*|sidetracked|stay focus\w*|my focus)\b/.test(m)) {
+    return noGo.length > 0
+      ? ["This is what pulls you off your goals:", ...noGo, "Pick the first one and put it out of reach before your next block."].join("\n")
+      : "Nothing is on your no-go list yet. Start a focus block, and each time something pulls you away, tap \"I got distracted\". I'll warn you about it before it happens again.";
+  }
   if (live.length === 0) {
     if (asksForPlan && todos.length > 0) {
       return [`Here's your list, ${name}:`, ...todoLines.slice(0, 4), "Start with the first one."].join("\n");

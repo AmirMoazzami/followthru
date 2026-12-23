@@ -14,7 +14,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Logo } from "@/components/brand";
 import { ApiError, api, errorMessage } from "@/lib/client/api";
-import { useChallenges, useCheckIns, useConfig, useDay, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
+import { useChallenges, useCheckIns, useConfig, useDay, useFocus, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
 import { bootstrapNativeShell, isNative, listenToPhone, localTimezone, openMusic, registerPush, scheduleAlarms } from "@/lib/client/native";
 
 const NAV = [
@@ -42,6 +42,7 @@ function useNativeIntegration(signedIn: boolean) {
   const { data: plan } = useTodos();
   const { data: day } = useDay();
   const { data: asks } = useCheckIns();
+  const { data: focus } = useFocus();
   const { data: config } = useConfig();
   const booted = useRef(false);
 
@@ -61,8 +62,8 @@ function useNativeIntegration(signedIn: boolean) {
   const checkIns = asks?.checkIns;
   const pushEnabled = config?.pushEnabled ?? false;
   useEffect(() => {
-    if (checkIns && todos && day && isNative()) void scheduleAlarms({ checkIns, todos, day, pushEnabled });
-  }, [checkIns, todos, day, pushEnabled]);
+    if (checkIns && todos && day && focus && isNative()) void scheduleAlarms({ checkIns, todos, day, focus: focus.session, pushEnabled });
+  }, [checkIns, todos, day, focus, pushEnabled]);
   useCheckInPrompts(checkIns);
 
   const music = useRef("");
@@ -102,13 +103,13 @@ function useDayCheck(signedIn: boolean) {
     const check = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        const res = await api<{ rebuilt: object | null; checkedIn: boolean; feedback: boolean; calendar: boolean }>(
+        const res = await api<{ rebuilt: object | null; warned: boolean; checkedIn: boolean; feedback: boolean; calendar: boolean }>(
           "/api/day/check",
           { method: "POST" },
         );
         if (res.rebuilt || res.calendar) void refreshDay();
-        if (res.checkedIn || res.feedback) void mutate("/api/coach");
-        if (res.rebuilt || res.checkedIn || res.feedback) void mutate("/api/notifications");
+        if (res.warned || res.checkedIn || res.feedback) void mutate("/api/coach");
+        if (res.rebuilt || res.warned || res.checkedIn || res.feedback) void mutate("/api/notifications");
       } catch {
         // offline or busy: the next minute tries again
       }

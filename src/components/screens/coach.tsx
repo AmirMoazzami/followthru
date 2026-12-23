@@ -18,6 +18,7 @@ const EMPTY_CHAT: { messages: CoachMessageView[]; provider: CoachProvider } = { 
 
 const PROMPTS = [
   "What should I do today?",
+  "What are my don'ts?",
   "I want to skip today.",
   "Should I order takeout?",
   "How am I doing?",
@@ -138,9 +139,9 @@ export function CoachScreen() {
               {message.kind === "checkin" && message.role === "user" && (
                 <p className="mb-1 text-[11px] font-semibold tracking-wide uppercase opacity-70">Daily check-in</p>
               )}
-              {(message.kind === "feedback" || message.kind === "followup") && (
+              {message.kind !== "chat" && message.kind !== "checkin" && (
                 <p className="mb-1 text-[11px] font-semibold tracking-wide text-primary uppercase">
-                  {message.kind === "feedback" ? "Your day" : "Checking in"}
+                  {message.kind === "feedback" ? "Your day" : message.kind === "warning" ? "Watch out today" : "Checking in"}
                 </p>
               )}
               {message.content}

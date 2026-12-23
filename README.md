@@ -39,6 +39,18 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 
 `/affirmations` (linked from Today) is a tap counter: write an affirmation, say it, tap anywhere on the big card to count up, or take one back. Each has an optional daily goal, a count for today and an all-time count. Taps are kept on the device until the server has them, so they survive being offline or closing the app.
 
+`/affirm` is the same counter for anyone, without an account. It keeps everything in the browser and sends nothing to the server.
+
+## Focus time and the no-go list
+
+`/focus` (linked from Today and from a running to-do) times a block of work or study, 5 to 240 minutes, one at a time.
+
+- **I got distracted** takes one tap to say what it was, and optionally how long it took. "I lost 20 minutes on YouTube", said to the app or to the coach, counts too.
+- Everything named lands on the **no-go list**, with how often it happened in 30 days, the minutes lost and the hours it usually strikes. The user can add to it, write a plan for each entry, and remove any of it. It also shows under Notes.
+- **Warnings come first:** on Today, before a block starts, when a to-do of 25 minutes or more begins, and once each morning as a coach message with a notification. The one that usually strikes at that hour is named first. After 30 days without a slip an entry goes quiet, unless the user added it by hand.
+- Notifications only name everyday things such as Phone or Instagram. Anything typed by hand stays inside the app, off the lock screen.
+- The coach knows the list, uses it in its answers, and brings up the day's slips in the evening feedback.
+
 ## Plan, journal and memory
 
 `/plan` holds to-dos, a journal and notes. No money is attached to any of them.

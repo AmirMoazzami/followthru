@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlarmClock, Check, Clock, HandCoins, Loader2, Moon, Music, Play, Shuffle, Sunrise, Undo2 } from "lucide-react";
+import { AlarmClock, Check, Clock, HandCoins, Loader2, Moon, Music, Play, Shuffle, Sunrise, Timer, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { act, refreshDay, type About } from "@/components/app/check-ins";
 import { Button } from "@/components/ui/button";
@@ -154,6 +154,13 @@ export function DayCard() {
                   button("later", "Not now", about, <Shuffle />),
                 ]}
           </div>
+          {current && !over && (
+            <Button asChild variant="ghost" className="mt-2 h-10 w-full">
+              <Link href={`/focus?todo=${todo.id}`}>
+                <Timer /> Focus on this
+              </Link>
+            </Button>
+          )}
         </section>
         {rebuiltCard}
       </div>

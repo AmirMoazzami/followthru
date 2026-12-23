@@ -7,6 +7,7 @@ import type { CheckInView, DayStartResult } from "@/lib/types";
 import { checkInTask } from "./challenges";
 import { getDaySettings, local, type Person } from "./day-settings";
 import { iso, sql } from "./db";
+import { focusView, watchOut } from "./focus";
 import { HttpError } from "./http";
 import { insertNotification } from "./notify";
 import { sendPushToUser } from "./push";
@@ -19,12 +20,14 @@ const REBUILT_FOR_MS = 120 * MINUTE;
 const AHEAD_MS = 7 * 86_400_000;
 const GOAL_SNOOZE_MINUTES = 10;
 const MAX_CHECK_INS = 100;
-/** What happened to money. Android phones and watches have no push, so they pick it up here. */
-const NEWS = ["strike", "taken", "failed", "completed"];
+/** What happened to money, and the coach's morning warning. Android phones and watches have no push, so they pick it up here. */
+const NEWS = ["strike", "taken", "failed", "completed", "coach_warning"];
+/** Shorter to-dos, like a phone call, don't need a warning about what could pull them away. */
+const WARN_FROM_MINUTES = 25;
 
 /** Every check-in from now on, for whichever device rings: the start and end of each to-do, goal deadlines and changes to the day. */
 export async function checkIns(user: Person, now = new Date()): Promise<CheckInView[]> {
-  const [settings, todos, goals, snoozes, [rebuild], news] = await Promise.all([
+  const [settings, todos, goals, snoozes, [rebuild], news, focus] = await Promise.all([
     getDaySettings(user.id),
     sql<TodoRow>("select * from todos where user_id = $1 and status = 'open' and remind_minutes > 0 order by scheduled_at", [user.id]),
     activeGoals(user.id, now),
@@ -36,11 +39,12 @@ export async function checkIns(user: Person, now = new Date()): Promise<CheckInV
       "select * from day_rebuilds where user_id = $1 order by created_at desc limit 1",
       [user.id],
     ),
-    sql<{ id: string; title: string; body: string; challenge_id: string | null; created_at: unknown }>(
+    sql<{ id: string; title: string; body: string; challenge_id: string | null; kind: string; created_at: unknown }>(
       `select * from notifications where user_id = $1 and kind = any($2::text[]) and read_at is null
           and created_at > $3::timestamptz - interval '1 day' and created_at <= $3 order by created_at desc limit 5`,
       [user.id, NEWS, now],
     ),
+    focusView(user, now),
   ]);
   const { startOfDay } = local(now, user.timezone);
   const clock = (ms: number) => DateTime.fromMillis(ms, { zone: user.timezone }).toFormat("h:mm a");
@@ -69,7 +73,9 @@ export async function checkIns(user: Person, now = new Date()): Promise<CheckInV
         id: `start:${todo.id}:${start}`,
         kind: "start",
         title: back ? "Ready to continue your day?" : `Time for ${todo.title}`,
-        body: back ? `${todo.title} is up, until ${clock(end)}.` : `Are you on it? It runs until ${clock(end)}.`,
+        body:
+          (back ? `${todo.title} is up, until ${clock(end)}.` : `Are you on it? It runs until ${clock(end)}.`) +
+          (todo.duration_minutes >= WARN_FROM_MINUTES ? watchOut(focus.noGo, start, user.timezone) : ""),
         actions: buttonsFor("start"),
       });
     }
@@ -85,6 +91,23 @@ export async function checkIns(user: Person, now = new Date()): Promise<CheckInV
       actions: buttonsFor("check"),
     });
     if (moves) add(end + MISSED_AFTER_MS, { ...silent, id: `sync:${todo.id}:${end}` });
+  }
+
+  if (focus.session) {
+    const end = Date.parse(focus.session.endsAt);
+    const todo = todos.find((t) => t.id === focus.session!.todoId);
+    // Its to-do already asks "did you do it?" at about the same moment.
+    const asked = todo && Math.abs(Date.parse(iso(todo.scheduled_at)!) + todo.duration_minutes * MINUTE - end) < 5 * MINUTE;
+    if (!asked) {
+      add(end, {
+        id: `focus:${focus.session.id}`,
+        kind: "focus",
+        title: `Time's up: ${focus.session.title}`,
+        body: "Open it to finish, and say what got in the way.",
+        path: "/focus",
+        actions: [],
+      });
+    }
   }
 
   for (const goal of goals) {
@@ -165,7 +188,7 @@ export async function checkIns(user: Person, now = new Date()): Promise<CheckInV
   for (const n of news) {
     due.push({
       id: n.id, at: iso(n.created_at)!, kind: "news", title: n.title, body: n.body, actions: [],
-      path: n.challenge_id ? `/goals/${n.challenge_id}` : "/inbox",
+      path: n.challenge_id ? `/goals/${n.challenge_id}` : n.kind === "coach_warning" ? "/focus" : "/inbox",
     });
   }
   return due.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, MAX_CHECK_INS);
@@ -242,6 +265,7 @@ export async function sendCheckIns(now = new Date()): Promise<number> {
       where exists (select 1 from todos t where t.user_id = u.id and t.status = 'open' and t.remind_minutes > 0
                        and t.scheduled_at between $1::timestamptz - interval '9 hours' and $1::timestamptz + interval '2 hours')
          or exists (select 1 from challenges c where c.user_id = u.id and c.status = 'active')
+         or exists (select 1 from focus_sessions f where f.user_id = u.id and f.ended_at is null)
          or exists (select 1 from day_rebuilds d where d.user_id = u.id and d.created_at > $1::timestamptz - interval '10 minutes')
       limit 5000`,
     [now],

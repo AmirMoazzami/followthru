@@ -52,7 +52,7 @@ export function SettingsScreen() {
     setSigningOut(true);
     try {
       await api("/api/auth/logout", { body: { pushToken: storedPushToken() ?? undefined } });
-      await scheduleAlarms({ checkIns: [], todos: [], day: null, pushEnabled: false });
+      await scheduleAlarms({ checkIns: [], todos: [], day: null, focus: null, pushEnabled: false });
       // A full load, so nothing this account cached is left for the next one.
       window.location.replace("/");
     } catch (error) {

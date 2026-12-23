@@ -25,7 +25,7 @@ function alreadyShown(id: string): boolean {
 
 /** The plan, the goals and what to ask next all hang together, so they refresh together. */
 export const refreshDay = () =>
-  Promise.all(["/api/todos", "/api/day", "/api/challenges", "/api/day/check-ins"].map((key) => mutate(key)));
+  Promise.all(["/api/todos", "/api/day", "/api/challenges", "/api/day/check-ins", "/api/focus"].map((key) => mutate(key)));
 
 /** Which to-do, goal task or change a tap is about. */
 export type About = Partial<Pick<CheckInView, "todoId" | "challengeId" | "taskId" | "rebuildId">>;
@@ -65,9 +65,10 @@ export async function postponeTodo(todo: TodoView, to: "later" | "tomorrow"): Pr
   }
 }
 
-function show(checkIn: CheckInView, onToday: boolean) {
-  // Today's first card already asks these, with bigger buttons.
-  if (!onToday || !["start", "check", "rebuilt"].includes(checkIn.kind)) {
+function show(checkIn: CheckInView, pathname: string) {
+  // These screens already ask it themselves, with bigger buttons.
+  const onScreen = pathname === "/today" ? ["start", "check", "rebuilt", "focus"] : pathname === "/focus" ? ["focus"] : [];
+  if (!onScreen.includes(checkIn.kind)) {
     const [first, second] = checkIn.actions;
     toast(checkIn.title, {
       id: checkIn.todoId ?? checkIn.taskId ?? checkIn.id,
@@ -88,7 +89,7 @@ function show(checkIn: CheckInView, onToday: boolean) {
 
 /** Checks in while the app is open. Phones and watches also ring on their own. */
 export function useCheckInPrompts(checkIns: CheckInView[] | undefined) {
-  const onToday = usePathname() === "/today";
+  const pathname = usePathname();
   useEffect(() => {
     if (!checkIns) return;
     const check = () => {
@@ -97,11 +98,11 @@ export function useCheckInPrompts(checkIns: CheckInView[] | undefined) {
       for (const c of checkIns) {
         const at = Date.parse(c.at);
         if (at > now || at <= now - CHECK_IN_LATE_MS || c.kind === "sync" || c.kind === "news") continue;
-        if (!alreadyShown(c.id)) show(c, onToday);
+        if (!alreadyShown(c.id)) show(c, pathname);
       }
     };
     check();
     const timer = setInterval(check, 15_000);
     return () => clearInterval(timer);
-  }, [checkIns, onToday]);
+  }, [checkIns, pathname]);
 }

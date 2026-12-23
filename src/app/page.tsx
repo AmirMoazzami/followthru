@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BellRing, HeartHandshake, ShieldCheck, Watch } from "lucide-react";
+import { ArrowRight, BellRing, HeartHandshake, ShieldCheck, Sparkles, Watch } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { SignInPanel } from "@/components/screens/sign-in";
 import { CHARITIES, PLATFORM_FEE_PERCENT } from "@/lib/catalog";
@@ -16,9 +16,14 @@ export default function HomePage() {
     <div className="min-h-dvh bg-glow">
       <header className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-5 pt-safe">
         <Logo />
-        <a href="#sign-in" className="text-sm font-medium text-muted-foreground hover:text-foreground">
-          Sign in
-        </a>
+        <nav className="flex items-center gap-5 text-sm font-medium text-muted-foreground" aria-label="Main">
+          <Link href="/affirm" className="py-2 hover:text-foreground">
+            Affirmations
+          </Link>
+          <a href="#sign-in" className="py-2 hover:text-foreground">
+            Sign in
+          </a>
+        </nav>
       </header>
 
       <main className="mx-auto w-full max-w-5xl px-5 pb-24">
@@ -96,6 +101,15 @@ export default function HomePage() {
             </p>
           </article>
         </section>
+
+        <Link href="/affirm" className="my-8 flex items-center gap-4 rounded-2xl bg-card/70 p-5 ring-1 ring-border hover:ring-primary/40">
+          <Sparkles className="size-8 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Try the affirmation counter. No account needed.</span>
+            <span className="mt-1 block text-sm text-muted-foreground">Write what you want to believe, say it, and tap to count every time.</span>
+          </span>
+          <ArrowRight className="size-5 shrink-0 text-muted-foreground" />
+        </Link>
 
         <section className="py-8">
           <h2 className="text-2xl font-semibold tracking-tight">Where forfeited deposits go</h2>

@@ -2,7 +2,7 @@
 
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { CHECK_IN_BUTTONS, CHECK_IN_LABELS, categoryOf, isCheckInAction } from "@/lib/check-in-buttons";
-import type { CheckInAction, CheckInView, DayView, PublicConfig, TodoView } from "@/lib/types";
+import type { CheckInAction, CheckInView, DayView, FocusSessionView, PublicConfig, TodoView } from "@/lib/types";
 import { api } from "./api";
 
 const PUSH_TOKEN_KEY = "ft_push_token";
@@ -155,6 +155,7 @@ export interface PhonePlan {
   todos: TodoView[];
   day: DayView | null;
   checkIns: CheckInView[];
+  focus: FocusSessionView | null;
   /** The server sends an iPhone its check-ins, so they don't ring twice. */
   pushEnabled: boolean;
 }
@@ -180,14 +181,16 @@ export function wakeTimes(day: DayView, now: number): number[] {
     .filter((at) => at > now);
 }
 
-export function quietWindows(day: DayView, todos: TodoView[], now: number): { start: number; end: number }[] {
+export function quietWindows(day: DayView, todos: TodoView[], focus: FocusSessionView | null, now: number): { start: number; end: number }[] {
   const { quietPhone } = day.settings;
   if (quietPhone === "off") return [];
-  return todos
+  const boxes = todos
     .filter((t) => t.status === "open" && (quietPhone === "all" || t.priority === 1))
     // A minute in, so "are you on it?" still gets through.
-    .map((t) => ({ start: Date.parse(t.scheduledAt) + 60_000, end: Date.parse(t.scheduledAt) + t.durationMinutes * 60_000 }))
-    .filter((w) => w.end > now && w.start < now + 7 * DAY_MS);
+    .map((t) => ({ start: Date.parse(t.scheduledAt) + 60_000, end: Date.parse(t.scheduledAt) + t.durationMinutes * 60_000 }));
+  // A focus block is always worth the quiet, and there's nothing to ask at its start.
+  if (focus) boxes.push({ start: Date.parse(focus.startedAt), end: Date.parse(focus.endsAt) });
+  return boxes.filter((w) => w.end > now && w.start < now + 7 * DAY_MS);
 }
 
 let alarmQueue: Promise<unknown> = Promise.resolve();
@@ -213,12 +216,12 @@ type Alarm = {
  * Schedules everything this phone should ring for in the next 7 days.
  * iOS keeps at most 64 pending local notifications, so this stays under that.
  */
-async function replaceAlarms({ todos, day, checkIns, pushEnabled }: PhonePlan): Promise<number> {
+async function replaceAlarms({ todos, day, checkIns, focus, pushEnabled }: PhonePlan): Promise<number> {
   if (!isNative()) return 0;
   try {
     const now = Date.now();
     if (canQuietPhone()) {
-      await PhoneQuiet.schedule({ windows: day ? quietWindows(day, todos, now) : [] }).catch(() => undefined);
+      await PhoneQuiet.schedule({ windows: day ? quietWindows(day, todos, focus, now) : [] }).catch(() => undefined);
     }
     if (phoneChecksIn()) {
       if (remindersEnabled() && checkIns.length > 0) await PhoneDay.sync({ origin: window.location.origin, checkIns });

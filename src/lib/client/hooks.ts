@@ -7,6 +7,7 @@ import type {
   CheckInView,
   CoachMessageView,
   DayView,
+  FocusView,
   JournalEntryView,
   LedgerEntryView,
   MemoryView,
@@ -66,6 +67,10 @@ export function useDay() {
 
 export function useCheckIns() {
   return useSWR<{ checkIns: CheckInView[] }>("/api/day/check-ins", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useFocus() {
+  return useSWR<FocusView>("/api/focus", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
 }
 
 export function useMemories() {

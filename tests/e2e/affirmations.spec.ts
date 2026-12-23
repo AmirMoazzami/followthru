@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("write an affirmation, tap it up and down, and keep the count", async ({ page, context }) => {
   await page.goto("/");
   await page.getByTestId("demo-sign-in").click();
+  await page.waitForURL("**/today");
   await page.getByRole("link", { name: /^Affirmations/ }).click();
   await page.getByLabel("Your affirmation").fill("I finish what I start.");
   await page.getByRole("button", { name: "10", exact: true }).click();

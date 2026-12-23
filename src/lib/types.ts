@@ -139,7 +139,7 @@ export interface CoachMessageView {
   id: string;
   role: "user" | "assistant";
   content: string;
-  kind: "chat" | "checkin" | "feedback" | "followup";
+  kind: "chat" | "checkin" | "feedback" | "followup" | "warning";
   createdAt: string;
 }
 
@@ -168,7 +168,7 @@ export interface CheckInView {
   id: string;
   at: string;
   /** "sync" shows nothing: it only means the day may look different after that moment. */
-  kind: "soon" | "start" | "check" | "goal" | "goal_late" | "rebuilt" | "evening" | "news" | "sync";
+  kind: "soon" | "start" | "check" | "goal" | "goal_late" | "rebuilt" | "focus" | "evening" | "news" | "sync";
   title: string;
   body: string;
   /** The page to open on a tap. */
@@ -215,6 +215,46 @@ export interface AffirmationView {
   dailyGoal: number;
   today: number;
   total: number;
+}
+
+export interface FocusSessionView {
+  id: string;
+  title: string;
+  todoId: string | null;
+  plannedMinutes: number;
+  startedAt: string;
+  endsAt: string;
+  slips: { id: string; label: string; minutes: number; at: string }[];
+}
+
+/** Something on the no-go list, with what it did in the last 30 days. */
+export interface NoGoView {
+  id: string;
+  label: string;
+  /** What the user will do about it, in their own words. */
+  instead: string;
+  times: number;
+  minutesLost: number;
+  /** The hours it mostly happens in, on the user's clock. */
+  hours: [number, number] | null;
+  usually: string | null;
+  /** False once it hasn't happened for 30 days, so nobody is warned about it any more. */
+  active: boolean;
+  createdAt: string;
+}
+
+export interface FocusView {
+  session: FocusSessionView | null;
+  noGo: NoGoView[];
+  /** The last 7 days. */
+  week: { sessions: number; minutes: number; lost: number };
+}
+
+export interface FocusResult {
+  minutes: number;
+  lost: number;
+  slips: number;
+  feedback: string;
 }
 
 export interface MemoryView {

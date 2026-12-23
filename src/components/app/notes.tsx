@@ -4,6 +4,7 @@ import { useState } from "react";
 import { HeartPulse, Loader2, Plus, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { SectionTitle } from "@/components/app/bits";
+import { NoGoList } from "@/components/app/focus";
 import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -90,6 +91,7 @@ export function Notes() {
           <ul className="space-y-2">{struggles.map((m) => <Item key={m.id} memory={m} onChanged={() => mutate()} />)}</ul>
         </section>
       )}
+      <NoGoList />
       {rest.length > 0 && (
         <section>
           <SectionTitle>Remembered</SectionTitle>

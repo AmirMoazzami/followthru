@@ -9,6 +9,7 @@ export type TalkAction =
   | { type: "drop"; ref: string }
   | { type: "remember"; kind: "note" | "fact" | "struggle"; text: string }
   | { type: "better"; ref: string }
+  | { type: "distracted"; by: string; minutes: number | null }
   | { type: "replan" };
 
 export interface TalkContext {

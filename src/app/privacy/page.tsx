@@ -10,7 +10,8 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: "What we keep",
     body: [
       "Your email and name, your time zone, and, if you sign in with Google, your profile picture.",
-      "What you put in the app: goals, tasks, check-ins, to-dos, journal entries, affirmations and their counts, notes, and your chat with the coach.",
+      "What you put in the app: goals, tasks, check-ins, to-dos, journal entries, affirmations and their counts, focus time, what distracted you, notes, and your chat with the coach.",
+      "The affirmation page you can use without an account keeps everything in your browser. We don't receive it.",
       "What you deposited, what was refunded and what was forfeited. Card numbers go straight to Stripe. We never see or store them.",
     ],
   },
@@ -21,7 +22,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "The coach",
     body: [
-      "The coach is an AI model. To answer you and to plan your day, it is sent your goals, plan, recent journal entries, notes and chat. It can be wrong, and it is not medical, mental health or financial advice.",
+      "The coach is an AI model. To answer you and to plan your day, it is sent your goals, plan, focus time and no-go list, recent journal entries, notes and chat. It can be wrong, and it is not medical, mental health or financial advice.",
     ],
   },
   {

@@ -86,6 +86,8 @@ export function InboxScreen() {
                 <Link href={`/goals/${note.challengeId}`}>{inner}</Link>
               ) : note.kind.startsWith("todo_") || note.kind === "day_rebuilt" ? (
                 <Link href="/plan">{inner}</Link>
+              ) : note.kind === "coach_warning" ? (
+                <Link href="/focus">{inner}</Link>
               ) : note.kind.startsWith("coach_") ? (
                 <Link href="/coach">{inner}</Link>
               ) : (

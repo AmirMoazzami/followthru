@@ -7,8 +7,10 @@ import type { TalkResult, TodoView } from "@/lib/types";
 import { askJson } from "./ai";
 import { builtinMemories, crisisReply } from "./coach";
 import { coachProvider } from "./config";
+import { saidDistractions } from "@/lib/distractions";
 import { local, type Person } from "./day-settings";
 import { sql, transaction } from "./db";
+import { logSaid, noGoList, undoSlips } from "./focus";
 import { HttpError } from "./http";
 import { newId } from "./ids";
 import { createJournalEntry } from "./journal";
@@ -36,6 +38,7 @@ const answerSchema = z.object({
       z.object({ type: z.literal("drop"), ref }),
       z.object({ type: z.literal("remember"), kind: z.enum(["note", "fact", "struggle"]), text: z.string() }),
       z.object({ type: z.literal("better"), ref }),
+      z.object({ type: z.literal("distracted"), by: z.string(), minutes: z.number().nullable() }),
       z.object({ type: z.literal("replan") }),
     ]),
   ),
@@ -50,6 +53,7 @@ Actions:
 - done: they finished it. drop: they no longer want it.
 - remember: kind note for anything they ask you to note or remember, fact for lasting facts about their life that help planning, struggle for a physical or mental difficulty or bad habit they mention. Write text as one short sentence in second person.
 - better: a remembered struggle (ref like m3) they say is over.
+- distracted: something that already pulled them off their work or goals. by: the thing itself in 1 to 3 words, like Instagram, using the no-go list's own word when it's the same thing. minutes: how long, only if they said. Use this instead of remember for distractions.
 - replan: they want the rest of today laid out again.
 
 Rules:
@@ -72,7 +76,7 @@ function spokenDays(now: Date, zone: string) {
 
 async function understand(user: Person, input: z.infer<typeof talkSchema>, refs: Ref[], now: Date) {
   const days = spokenDays(now, user.timezone);
-  const memories = await recall(user.id, input.text);
+  const [memories, noGo] = await Promise.all([recall(user.id, input.text), noGoList(user, now)]);
   const at = DateTime.fromJSDate(now, { zone: user.timezone });
   const when = (t: TodoView) => DateTime.fromISO(t.scheduledAt, { zone: user.timezone }).toFormat("yyyy-MM-dd HH:mm");
   const system = `${RULES}
@@ -85,11 +89,14 @@ To-dos:
 ${refs.map(({ ref: r, todo }) => `${r}: ${todo.title}, ${when(todo)}, ${todo.durationMinutes} min, priority ${todo.priority}`).join("\n") || "None."}
 
 Memory:
-${describeMemories(memories)}`;
+${describeMemories(memories)}
+
+No-go list (what pulls them off their goals): ${noGo.slice(0, 20).map((n) => n.label).join(", ") || "empty"}.`;
   const answer = await askJson(system, [{ role: "user", content: input.text }], 4000, answerSchema);
   if (answer) return { ...answer, days, memories, ai: true };
   const actions: TalkAction[] = readTalk(input.text, { mode: input.mode, ...days, todos: refs.map(({ ref: r, todo }) => ({ ref: r, title: todo.title })) });
   actions.push(...builtinMemories(input.text).map((m) => ({ type: "remember" as const, kind: m.kind, text: m.text })));
+  actions.push(...saidDistractions(input.text).map((d) => ({ type: "distracted" as const, ...d })));
   return { reply: "", actions, days, memories, ai: false };
 }
 
@@ -110,6 +117,7 @@ export async function talk(user: Person & { name: string }, input: z.infer<typeo
   const changes: string[] = [];
   const createdMemories: string[] = [];
   const resolvedMemories: string[] = [];
+  const createdSlips: string[] = [];
   const label = (t: TodoView) => {
     const at = DateTime.fromISO(t.scheduledAt, { zone: user.timezone });
     const date = at.toISODate();
@@ -134,6 +142,13 @@ export async function talk(user: Person & { name: string }, input: z.infer<typeo
         await updateMemory(user.id, hit.memory.id, { resolved: true });
         resolvedMemories.push(hit.memory.id);
         changes.push(`Glad that's better: ${hit.memory.body}`);
+      }
+      return;
+    }
+    if (a.type === "distracted") {
+      for (const slip of await logSaid(user, [a], now)) {
+        createdSlips.push(slip.id);
+        changes.push(`On your no-go list: ${slip.label}`);
       }
       return;
     }
@@ -209,8 +224,8 @@ export async function talk(user: Person & { name: string }, input: z.infer<typeo
     undoId = newId("und");
     await sql("delete from talk_undo where user_id = $1", [user.id]);
     await sql(
-      "insert into talk_undo (id, user_id, before, created_todos, created_memories, resolved_memories, created_at) values ($1, $2, $3, $4, $5, $6, $7)",
-      [undoId, user.id, JSON.stringify(before), JSON.stringify(added), JSON.stringify(createdMemories), JSON.stringify(resolvedMemories), now],
+      "insert into talk_undo (id, user_id, before, created_todos, created_memories, resolved_memories, created_slips, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8)",
+      [undoId, user.id, JSON.stringify(before), JSON.stringify(added), JSON.stringify(createdMemories), JSON.stringify(resolvedMemories), JSON.stringify(createdSlips), now],
     );
   }
   const fallback =
@@ -233,8 +248,8 @@ function slotOf(todo: TodoView, zone: string) {
 export async function undoTalk(userId: string, id: string, now = new Date()): Promise<void> {
   await transaction(async (q) => {
     await q("select id from users where id = $1 for update", [userId]);
-    const [row] = await q<{ before: { id: string }[]; created_todos: string[]; created_memories: string[]; resolved_memories: string[] }>(
-      "delete from talk_undo where id = $1 and user_id = $2 and created_at > $3 returning before, created_todos, created_memories, resolved_memories",
+    const [row] = await q<{ before: { id: string }[]; created_todos: string[]; created_memories: string[]; resolved_memories: string[]; created_slips: string[] }>(
+      "delete from talk_undo where id = $1 and user_id = $2 and created_at > $3 returning before, created_todos, created_memories, resolved_memories, created_slips",
       [id, userId, new Date(now.getTime() - UNDO_MINUTES * 60_000)],
     );
     if (!row) throw new HttpError(410, "It's too late to undo that.");
@@ -242,5 +257,6 @@ export async function undoTalk(userId: string, id: string, now = new Date()): Pr
     await q("insert into todos select * from jsonb_populate_recordset(null::todos, $1::jsonb)", [JSON.stringify(row.before)]);
     await q("delete from memories where user_id = $1 and id = any($2::text[])", [userId, row.created_memories]);
     await q("update memories set resolved_at = null where user_id = $1 and id = any($2::text[])", [userId, row.resolved_memories]);
+    await undoSlips(userId, row.created_slips, q);
   });
 }

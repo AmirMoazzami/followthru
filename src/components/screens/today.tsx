@@ -10,6 +10,7 @@ import { PageHeader, SectionTitle } from "@/components/app/bits";
 import { AffirmationCard } from "@/components/app/affirmation-card";
 import { DayCard } from "@/components/app/day-card";
 import { DayCounter } from "@/components/app/day-counter";
+import { FocusCard } from "@/components/app/focus";
 import { errorMessage } from "@/lib/client/api";
 import { useChallenges, useMe } from "@/lib/client/hooks";
 import { MAX_ACTIVE_BETS } from "@/lib/catalog";
@@ -62,6 +63,8 @@ export function TodayScreen() {
       />
 
       <DayCard />
+
+      <FocusCard />
 
       {isLoading && (
         <div className="space-y-4" aria-busy="true">

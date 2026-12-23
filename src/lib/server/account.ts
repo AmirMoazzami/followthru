@@ -18,7 +18,8 @@ export const deleteAccountSchema = z.object({
 /** Everything personal, by table. Goals go too, unless real money moved. */
 const PERSONAL = [
   "sessions", "notifications", "push_tokens", "coach_messages", "watch_pairings", "todos", "journal_entries", "day_settings",
-  "day_starts", "memories", "talk_undo", "connections", "oauth_states", "day_rebuilds", "check_ins_sent", "affirmations",
+  "day_starts", "memories", "talk_undo", "connections", "oauth_states", "day_rebuilds", "check_ins_sent", "affirmations", "slips",
+  "pitfalls", "focus_sessions",
 ];
 
 /**

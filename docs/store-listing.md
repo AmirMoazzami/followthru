@@ -16,6 +16,7 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 >
 > - Goals with daily deadlines. Flexible or rigid. You choose how a miss costs you before you start.
 > - A plan for your day that rearranges itself when you fall behind.
+> - Focus time that learns what distracts you and warns you before it happens again.
 > - Journal by typing or talking, and wake up to a plan for tomorrow.
 > - Affirmations with a tap counter. Say it, tap, watch it grow.
 > - A coach that knows your goals and gives you honest feedback every day.
@@ -23,7 +24,7 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 
 ## Answers
 
-- **Data collected:** email, name, photo (Google sign-in), app content (goals, journal, notes, chat), purchase history, voice (used to make text, not stored). Linked to the user, used to run the app, not for ads or tracking.
+- **Data collected:** email, name, photo (Google sign-in), app content (goals, journal, notes, focus time and distractions, chat), purchase history, voice (used to make text, not stored). Linked to the user, used to run the app, not for ads or tracking.
 - **Encrypted in transit:** yes. **Deletion:** yes, in the app.
 - **Exact alarms (Google Play, `USE_EXACT_ALARM`):** deadlines, the morning alarm and check-ins ring at times the user sets. Google limits this permission to alarm and calendar apps, so expect a question.
 - **Do Not Disturb access (Android):** silences the phone during focus time, only after the user turns it on.

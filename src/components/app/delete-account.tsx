@@ -20,7 +20,7 @@ export function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
     setBusy(true);
     try {
       await api("/api/me", { method: "DELETE", body: { confirm: typed.trim(), ...(password ? { password } : {}) } });
-      await scheduleAlarms({ checkIns: [], todos: [], day: null, pushEnabled: false });
+      await scheduleAlarms({ checkIns: [], todos: [], day: null, focus: null, pushEnabled: false });
       localStorage.clear();
       window.location.replace("/");
     } catch (error) {

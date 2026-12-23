@@ -76,11 +76,12 @@ check-in always asks about the day as it is now.
 | `soon` | The reminder before a to-do | `later`, `done` |
 | `start` | A to-do starts. After a snooze it asks "Ready to continue your day?" | `on_it`, `snooze`, `later` |
 | `check` | A to-do's time is up | `done`, `more`, `later` |
+| `focus` | A focus block's time is up | |
 | `goal` | Before a goal deadline, and again after a snooze | `done`, `snooze` (coach check-ins: `snooze`) |
 | `goal_late` | A goal deadline passed and the day can still be saved | `done`, `snooze` |
 | `rebuilt` | The day was rearranged after a miss, or yesterday carried over | `keep`, or `start_day` after a carry-over |
 | `evening` | Time to plan tomorrow | |
-| `news` | A missed day, money taken, or a goal that ended | |
+| `news` | A missed day, money taken, a goal that ended, or the morning warning about the no-go list | |
 | `sync` | Nothing to show | |
 
 `act` takes the `todoId`, `challengeId` and `taskId`, or `rebuildId` of the check-in with the button's `id`:
