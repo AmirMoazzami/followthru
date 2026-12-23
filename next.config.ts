@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  // The e2e tests open 127.0.0.1. Next only trusts localhost by default, and in dev a page
+  // whose HMR socket is refused never hydrates. No effect on production.
+  allowedDevOrigins: ["127.0.0.1"],
   serverExternalPackages: ["@electric-sql/pglite"],
   turbopack: {
     rules: {

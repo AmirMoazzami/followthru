@@ -9,7 +9,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
 import { useChallenges, useCoach } from "@/lib/client/hooks";
 import { haptic } from "@/lib/client/native";
-import type { CoachMessageView } from "@/lib/types";
+import type { CoachMessageView, PublicConfig } from "@/lib/types";
+
+type CoachProvider = PublicConfig["coachProvider"];
+
+const EMPTY_CHAT: { messages: CoachMessageView[]; provider: CoachProvider } = { messages: [], provider: "builtin" };
 
 const PROMPTS = [
   "What should I do today?",
@@ -47,23 +51,32 @@ export function CoachScreen() {
       kind: checkin ? "checkin" : "chat",
       createdAt: new Date().toISOString(),
     };
+    // Mutating makes SWR drop a history request that is still in flight. When that happens
+    // before the first load, start from an empty chat and refetch once the reply is in.
+    let historyMissing = false;
     await mutate(
-      (current) => current && { ...current, messages: [...current.messages, optimistic] },
+      (current) => {
+        historyMissing = current === undefined;
+        const base = current ?? EMPTY_CHAT;
+        return { ...base, messages: [...base.messages, optimistic] };
+      },
       { revalidate: false },
     );
     try {
-      const res = await api<{ userMessage: CoachMessageView; reply: CoachMessageView; provider: string; checkedIn: number }>(
+      const res = await api<{ userMessage: CoachMessageView; reply: CoachMessageView; provider: CoachProvider; checkedIn: number }>(
         "/api/coach",
         { body: { message, checkin } },
       );
       await mutate(
-        (current) =>
-          current && {
-            ...current,
-            provider: res.provider as typeof current.provider,
-            messages: [...current.messages.filter((m) => m.id !== optimistic.id), res.userMessage, res.reply],
-          },
-        { revalidate: false },
+        (current) => ({
+          provider: res.provider,
+          messages: [
+            ...(current ?? EMPTY_CHAT).messages.filter((m) => m.id !== optimistic.id),
+            res.userMessage,
+            res.reply,
+          ],
+        }),
+        { revalidate: historyMissing },
       );
       if (res.checkedIn > 0) {
         void haptic("success");
