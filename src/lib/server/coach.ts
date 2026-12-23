@@ -14,6 +14,8 @@ export interface CoachContext {
   now: Date;
   /** Today's plan, the journal and what the coach remembers, already written out. */
   life?: string;
+  /** What is still open on today's list, in order, for the replies written without an AI. */
+  todos?: { title: string; at: string }[];
 }
 
 const SYSTEM_PROMPT = `You are Coach, the accountability coach inside FollowThru, an app where people deposit their own money and get it back when they reach their goal.
@@ -213,7 +215,13 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   const crisis = crisisReply(message, ctx.userName);
   if (crisis) return crisis;
   const live = liveBets(ctx);
+  const todos = ctx.todos ?? [];
+  const asksForPlan = /\b(what should i do|what do i do|what now|what'?s next|today|plan|next)\b/.test(m) || m.trim().length < 4;
+  const todoLines = todos.map((t) => `- ${t.title}: planned for ${t.at}`);
   if (live.length === 0) {
+    if (asksForPlan && todos.length > 0) {
+      return [`Here's your list, ${name}:`, ...todoLines.slice(0, 4), "Start with the first one."].join("\n");
+    }
     return `No active goal yet, ${name}. Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and deposit an amount you'd hate to lose but can afford. Tap "New goal" and I'll help you build the plan.`;
   }
   const focus = [...live].sort((a, b) => (a.nextDeadline?.dueAt ?? "~").localeCompare(b.nextDeadline?.dueAt ?? "~"))[0];
@@ -221,7 +229,7 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   const overdue = open.filter(({ t }) => t.status === "overdue");
   const next = open.find(({ t }) => t.status === "upcoming");
   const stakes = formatMoney(live.reduce((sum, c) => sum + c.atStakeCents, 0));
-  const nextLine = next ? `${next.t.title} by ${next.t.dueLabel}` : null;
+  const nextLine = next ? `${next.t.title} by ${next.t.dueLabel}` : todos[0] ? `${todos[0].title} at ${todos[0].at}` : null;
 
   if (mode === "checkin") {
     const all = live.flatMap((c) => c.today?.tasks ?? []).filter((t) => t.kind === "task");
@@ -231,7 +239,9 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
       ? `Fix: "${overdue[0].t.title}" is overdue. Do it before midnight or it's a strike.`
       : next
         ? `Fix: "${next.t.title}" is still open, due ${next.t.dueLabel}. Get it done before you relax tonight.`
-        : "Fix: nothing open. Protect tomorrow by prepping tonight.";
+        : todos[0]
+          ? `Fix: "${todos[0].title}" is still open. Do it tonight or move it to a time you'll keep.`
+          : "Fix: nothing open. Protect tomorrow by prepping tonight.";
     return [
       `Check-in logged. Today: ${done.length}/${all.length} done.`,
       `- ${keep}`,
@@ -258,12 +268,13 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
       nextLine ? `Next up is ${nextLine}.` : "Your next deadline is tomorrow."
     } You have ${plural(focus.lifelinesLeft, "lifeline")} left on "${focus.title}". Set an alarm 30 minutes before, and decide right now where and when you'll do it.`;
   }
-  if (/\b(what should i do|what do i do|what now|what'?s next|today|plan|next)\b/.test(m) || m.trim().length < 4) {
-    if (open.length === 0) {
+  if (asksForPlan) {
+    if (open.length === 0 && todos.length === 0) {
       return `Everything for today is done, ${name}. Prep tomorrow now: lay out what you need, set your alarm, and get to bed on time. ${stakes} is still yours.`;
     }
-    const list = open.slice(0, 4).map(({ t }) => `- ${t.title}: ${t.status === "overdue" ? "overdue, do it now" : `due ${t.dueLabel}`}`);
-    return [`Here's your list, ${name}:`, ...list, overdue.length ? "Start with the overdue one. Right now." : "Knock out the earliest one first, then check in."].join("\n");
+    const goalLines = open.map(({ t }) => `- ${t.title}: ${t.status === "overdue" ? "overdue, do it now" : `due ${t.dueLabel}`}`);
+    const list = [...goalLines, ...todoLines].slice(0, 5);
+    return [`Here's your list, ${name}:`, ...list, overdue.length ? "Start with the overdue one. Right now." : open.length ? "Knock out the earliest one first, then check in." : "Start with the first one."].join("\n");
   }
   if (/\b(should i|can i|is it ok|is it okay|am i allowed|would it be bad)\b/.test(m)) {
     const temptation = /(pizza|cake|sugar|candy|dessert|cookie|soda|drink|beer|wine|alcohol|smoke|cigarette|vape|skip|sleep in|snooze|netflix|party|cheat|order in|takeout)/.exec(m);

@@ -222,6 +222,26 @@ describe("the coach remembers", () => {
     expect(JSON.stringify(sent)).not.toContain("scrolling");
   });
 
+  it("knows what is still on today's list when no AI answers", async () => {
+    const user = await createDemoUser(zone);
+    const ask = async (now: Date) => (await handleCoachMessage(user, "What should I do today?", false, now)).reply.content;
+    expect(await ask(at("09:00"))).toContain("No active goal yet");
+    const { todo } = await add(user, at("09:00"), { title: "Call the bank", durationMinutes: 30, startMinutes: 10 * 60 });
+    expect(await ask(at("09:00"))).toContain("- Call the bank: planned for 10:00 AM");
+
+    const { challenge } = await createChallenge(user, {
+      title: "Run", why: "", category: "fitness", coachCheckIn: false, coachDueMinutes: 1260, days: 5, startOption: "tomorrow",
+      tasks: [{ title: "Run 3 km", dueMinutes: 8 * 60, daysMask: 127, remindMinutes: 30 }],
+      stakeCents: 10_000, latePenaltyPct: 5, lifelines: 1, charityId: "american-cancer-society", timezone: zone, source: "phone",
+    });
+    await activateChallenge(challenge.id, { status: "demo" });
+    const today = DateTime.now().setZone(zone).set({ hour: 9, minute: 0 }).toJSDate();
+    await updateTodo(user, todo.id, { date: day, startMinutes: 11 * 60 }, today);
+    expect(await ask(at("07:00"))).toMatch(/- Run 3 km: due .*\n- Call the bank: planned for 11:00 AM/);
+    await updateTodo(user, todo.id, { done: true }, at("07:10"));
+    expect(await ask(at("07:15"))).not.toContain("Call the bank");
+  });
+
   it("never turns a crisis into a reminder", async () => {
     const user = await createDemoUser(zone);
     const { reply } = await handleCoachMessage(user, "I'm so stressed I want to kill myself", false, at("12:00"));

@@ -60,7 +60,14 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
       .map((e) => `Journal ${e.date}${e.mood ? `, mood ${e.mood} of 5` : ""}: ${e.body.slice(0, 800)}`),
     `What you remember about them:\n${describeMemories(memories)}`,
   ].join("\n");
-  const ctx: CoachContext = { userName: user.name, timezone: user.timezone, challenges: bundles.map((b) => buildView(b, now)), now, life };
+  const ctx: CoachContext = {
+    userName: user.name,
+    timezone: user.timezone,
+    challenges: bundles.map((b) => buildView(b, now)),
+    now,
+    life,
+    todos: today.filter((t) => t.status === "open").map((t) => ({ title: t.title, at: clock(t.scheduledAt) })),
+  };
   return { ctx, today, memories };
 }
 

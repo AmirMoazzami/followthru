@@ -33,5 +33,15 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 ## Still needed
 
 - `SUPPORT_EMAIL` in `src/lib/catalog.ts`
-- Screenshots: phone, Wear OS, iPhone, Apple Watch
-- Google Play feature graphic (1024 × 500)
+- Screenshots of the two watch apps (Wear OS, Apple Watch), taken on a real watch or simulator
+
+## Ready in `docs/store`
+
+- `iphone-6.9` (1320 × 2868), `ipad-13` (2064 × 2752), `play-phone` (1080 × 1920), `play-feature-graphic.png` (1024 × 500)
+- Taken from the app with sample data. The demo label and time machine are hidden, because real accounts don't have them. The coach's answer there is the one written without an AI.
+
+## Rules to know
+
+- Google Play: a personal account made after 13 November 2023 has to run a closed test with at least 12 people for 14 days in a row before it can ask for a public release.
+- App Store: an individual account shows the person's own name as the seller.
+- The iPhone app also installs as an iPad app, so Apple wants the iPad screenshots too.
