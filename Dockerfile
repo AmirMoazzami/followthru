@@ -9,7 +9,7 @@ RUN node -e 'const fs=require("fs"),seen=new Set();(function add(n){if(seen.has(
 
 FROM public.ecr.aws/docker/library/node:24-slim
 WORKDIR /app
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=4877
+ENV NODE_ENV=production PORT=4877
 COPY --from=build /app/.next/standalone ./
 COPY --from=build /app/.next/static ./.next/static
 COPY migrations ./migrations
@@ -17,4 +17,5 @@ COPY scripts ./scripts
 COPY certs ./certs
 USER node
 EXPOSE 4877
-CMD ["node", "server.js"]
+# Set here because ECS sets HOSTNAME itself, and the server would listen on that address only.
+CMD ["sh", "-c", "HOSTNAME=0.0.0.0 exec node server.js"]
