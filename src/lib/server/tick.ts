@@ -3,6 +3,7 @@ import { formatMoney } from "@/lib/format";
 import { buildView, loadBundle, processRefund, syncBundle } from "./challenges";
 import { sql } from "./db";
 import { sendPushToUser } from "./push";
+import { sendTodoReminders } from "./todos";
 
 async function sendDueReminders(challengeId: string, now: Date): Promise<number> {
   const bundle = await loadBundle(challengeId);
@@ -52,6 +53,11 @@ export async function runTick(now = new Date()) {
     } catch (error) {
       console.error(`[tick] ${id} failed: ${error instanceof Error ? error.message : "unknown"}`);
     }
+  }
+  try {
+    reminders += await sendTodoReminders(now);
+  } catch (error) {
+    console.error(`[tick] to-do reminders failed: ${error instanceof Error ? error.message : "unknown"}`);
   }
   const pendingRefunds = await sql<{ id: string }>(
     "select id from challenges where payment_status = 'refund_pending' limit 100",

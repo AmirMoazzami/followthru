@@ -186,6 +186,7 @@ export const STAKE_OPTIONS_CENTS = [2500, 5000, 10000, 25000, 50000];
 export const LATE_PENALTY_OPTIONS = [0, 2, 5, 10];
 export const LIFELINE_OPTIONS = [0, 1, 2, 3];
 export const REMINDER_OPTIONS = [0, 10, 30, 60];
+export const TODO_REMINDER_OPTIONS = [0, 5, 10, 30, 60];
 
 export const WATCH_DURATIONS = [7, 14, 21, 30];
 export const WATCH_STAKES_CENTS = [2500, 5000, 10000, 25000];

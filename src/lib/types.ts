@@ -135,6 +135,27 @@ export interface CoachMessageView {
   createdAt: string;
 }
 
+export interface TodoView {
+  id: string;
+  title: string;
+  priority: 1 | 2 | 3;
+  durationMinutes: number;
+  scheduledAt: string;
+  fixed: boolean;
+  remindMinutes: number;
+  status: "open" | "done";
+  postponedCount: number;
+  doneAt: string | null;
+}
+
+export interface JournalEntryView {
+  id: string;
+  date: string;
+  mood: number | null;
+  body: string;
+  createdAt: string;
+}
+
 export interface PublicConfig {
   appName: string;
   googleWebClientId: string | null;

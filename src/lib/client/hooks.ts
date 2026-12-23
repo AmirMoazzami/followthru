@@ -4,9 +4,11 @@ import useSWR from "swr";
 import type {
   ChallengeView,
   CoachMessageView,
+  JournalEntryView,
   LedgerEntryView,
   NotificationView,
   PublicConfig,
+  TodoView,
   UserStats,
   UserView,
 } from "@/lib/types";
@@ -48,6 +50,14 @@ export function useNotifications() {
     ...noRetryOn401,
     refreshInterval: 30_000,
   });
+}
+
+export function useTodos() {
+  return useSWR<{ todos: TodoView[] }>("/api/todos", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useJournal() {
+  return useSWR<{ entries: JournalEntryView[] }>("/api/journal", fetcher, noRetryOn401);
 }
 
 export function useCoach() {

@@ -3,21 +3,22 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
-import { Bell, CalendarDays, Home, MessageCircle, Plus, UserRound } from "lucide-react";
+import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus } from "lucide-react";
 import { cn } from "cn";
+import { useTodoReminders } from "@/components/app/todo-reminders";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Logo } from "@/components/brand";
 import { ApiError, api } from "@/lib/client/api";
-import { useChallenges, useMe, useNotifications } from "@/lib/client/hooks";
-import { bootstrapNativeShell, isNative, localTimezone, registerPush, scheduleDeadlineAlarms } from "@/lib/client/native";
+import { useChallenges, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
+import { bootstrapNativeShell, isNative, localTimezone, registerPush, scheduleAlarms } from "@/lib/client/native";
 
 const NAV = [
   { href: "/today", label: "Today", icon: Home },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/plan", label: "Plan", icon: ListTodo },
   { href: "/new", label: "New bet", icon: Plus, primary: true },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/coach", label: "Coach", icon: MessageCircle },
-  { href: "/settings", label: "Me", icon: UserRound },
 ];
 
 function initials(name: string) {
@@ -34,6 +35,7 @@ function initials(name: string) {
 function useNativeIntegration(signedIn: boolean) {
   const router = useRouter();
   const { data } = useChallenges();
+  const { data: plan } = useTodos();
   const booted = useRef(false);
 
   useEffect(() => {
@@ -44,9 +46,11 @@ function useNativeIntegration(signedIn: boolean) {
   }, [signedIn, router]);
 
   const live = data?.live;
+  const todos = plan?.todos;
   useEffect(() => {
-    if (live && isNative()) void scheduleDeadlineAlarms(live);
-  }, [live]);
+    if (live && isNative()) void scheduleAlarms(live, todos ?? []);
+  }, [live, todos]);
+  useTodoReminders(todos);
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

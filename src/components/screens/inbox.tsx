@@ -82,7 +82,13 @@ export function InboxScreen() {
           );
           return (
             <li key={note.id}>
-              {note.challengeId ? <Link href={`/bets/${note.challengeId}`}>{inner}</Link> : inner}
+              {note.challengeId ? (
+                <Link href={`/bets/${note.challengeId}`}>{inner}</Link>
+              ) : note.kind.startsWith("todo_") ? (
+                <Link href="/plan">{inner}</Link>
+              ) : (
+                inner
+              )}
             </li>
           );
         })}

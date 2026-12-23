@@ -2,7 +2,7 @@
 
 import { Capacitor } from "@capacitor/core";
 import { formatMoney } from "@/lib/format";
-import type { ChallengeView, PublicConfig } from "@/lib/types";
+import type { ChallengeView, PublicConfig, TodoView } from "@/lib/types";
 import { api } from "./api";
 
 const PUSH_TOKEN_KEY = "ft_push_token";
@@ -95,8 +95,9 @@ export async function registerPush(): Promise<"granted" | "denied" | "unavailabl
       void api("/api/push/register", { body: { token: value, platform: nativePlatform() } }).catch(() => undefined);
     });
     await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
-      const challengeId = (notification.data as { challengeId?: string } | undefined)?.challengeId;
-      window.location.href = challengeId ? `/bets/${challengeId}` : "/inbox";
+      const data = notification.data as { challengeId?: string; kind?: string } | undefined;
+      const fallback = data?.kind?.startsWith("todo_") ? "/plan" : "/inbox";
+      window.location.href = data?.challengeId ? `/bets/${data.challengeId}` : fallback;
     });
     await PushNotifications.register();
     return "granted";
@@ -105,11 +106,20 @@ export async function registerPush(): Promise<"granted" | "denied" | "unavailabl
   }
 }
 
+let alarmQueue: Promise<unknown> = Promise.resolve();
+
+/** Replaces all on-device alarms. Runs one at a time, so overlapping calls can't leave stale ones. */
+export function scheduleAlarms(challenges: ChallengeView[], todos: TodoView[]): Promise<number> {
+  const run = alarmQueue.then(() => replaceAlarms(challenges, todos));
+  alarmQueue = run;
+  return run;
+}
+
 /**
- * Schedules on-device alarms before each deadline for the next 7 days.
+ * Schedules on-device alarms before each deadline and to-do for the next 7 days.
  * iOS keeps at most 64 pending local notifications, so this stays under that.
  */
-export async function scheduleDeadlineAlarms(challenges: ChallengeView[]): Promise<number> {
+async function replaceAlarms(challenges: ChallengeView[], todos: TodoView[]): Promise<number> {
   if (!isNative()) return 0;
   try {
     const { LocalNotifications } = await import("@capacitor/local-notifications");
@@ -155,6 +165,19 @@ export async function scheduleDeadlineAlarms(challenges: ChallengeView[]): Promi
           });
         }
       }
+    }
+    for (const todo of todos) {
+      if (todo.status !== "open" || todo.remindMinutes <= 0) continue;
+      const at = Date.parse(todo.scheduledAt) - todo.remindMinutes * 60_000;
+      if (at <= now || at > horizon) continue;
+      notifications.push({
+        id: id++,
+        title: todo.title,
+        body: `Starts in ${todo.remindMinutes} minutes. Can't do it then? Open FollowThru to move it.`,
+        schedule: { at: new Date(at), allowWhileIdle: true },
+        channelId: "followthru-alarms",
+        extra: { todoId: todo.id },
+      });
     }
     const batch = notifications.sort((a, b) => a.schedule.at.getTime() - b.schedule.at.getTime()).slice(0, 60);
     if (batch.length > 0) await LocalNotifications.schedule({ notifications: batch });

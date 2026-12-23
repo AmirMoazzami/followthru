@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChallengeCard, PendingCard, ResultCard } from "@/components/app/challenge-card";
 import { PageHeader, SectionTitle } from "@/components/app/bits";
+import { DayCounter } from "@/components/app/day-counter";
 import { errorMessage } from "@/lib/client/api";
 import { useChallenges, useMe } from "@/lib/client/hooks";
 import type { ChallengeView } from "@/lib/types";
@@ -54,6 +55,10 @@ export function TodayScreen() {
         title={`${greeting(timezone)}${firstName && firstName.toLowerCase() !== "demo" ? `, ${firstName}` : ""}`}
         subtitle={new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: timezone }).format(new Date())}
       />
+
+      <Link href="/plan" className="block rounded-2xl" aria-label="Open your plan">
+        <DayCounter />
+      </Link>
 
       {isLoading && (
         <div className="space-y-4" aria-busy="true">

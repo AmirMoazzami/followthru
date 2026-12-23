@@ -32,6 +32,19 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
 - Demo bets can jump the clock from the bet screen. Real bets cannot.
 
+## Plan and journal
+
+`/plan` holds personal to-dos and a journal. No money is attached to either.
+
+- Type a to-do the way you'd say it: "Call mom tomorrow at 3pm for 20 min urgent". Without a time, the planner books the next free gap between 8 AM and 10 PM.
+- **Can't now** moves it to the next free time today, or to tomorrow. On a full day, a higher priority to-do takes the place of lower priority ones, which move to their next free gap.
+- **Replan my day** lays out what is left by priority. Short items fill the gaps and the rest rolls to the next day with room.
+- Bet deadlines never move. The 30 minutes before each one stay free. To-dos marked as an exact time never move by themselves.
+- The day counter shows what is done and left today, bet tasks included, and counts down to the next one.
+- Reminders come from `/api/cron/tick` (inbox and push), on-device alarms in the phone apps, and in the page while it is open.
+
+Scheduling rules are in `src/lib/planner.ts`. The coach does not read the journal.
+
 ## What this shares with AdVision, and what it does not
 
 AdVision (`advision_backend`) keeps live Stripe keys in AWS Secrets Manager. Its checkout sells credit packs and team plans through Stripe **price IDs**. FollowThru does not use those prices. It charges a PaymentIntent for a stake and tags every Stripe object with `metadata.app=followthru` and `metadata.category=followthru` (override with `STRIPE_CATEGORY`). Use the same Stripe account. Add a **new** webhook for this app. Do not point AdVision's existing webhook here, and do not reuse AdVision price IDs.
