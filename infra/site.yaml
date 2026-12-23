@@ -18,6 +18,7 @@ Parameters:
   CognitoClientSecretArn: { Type: String }
   CronSecretArn: { Type: String }
   ConnectionsKeyArn: { Type: String }
+  GeminiKeyArn: { Type: String }
 
 Resources:
   Certificate:
@@ -124,6 +125,7 @@ Resources:
             - { Name: COGNITO_CLIENT_SECRET, ValueFrom: !Ref CognitoClientSecretArn }
             - { Name: CRON_SECRET, ValueFrom: !Ref CronSecretArn }
             - { Name: CONNECTIONS_KEY, ValueFrom: !Ref ConnectionsKeyArn }
+            - { Name: GEMINI_API_KEY, ValueFrom: !Ref GeminiKeyArn }
           HealthCheck:
             Command: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4877/api/config').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
             StartPeriod: 30

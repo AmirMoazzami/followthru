@@ -7,5 +7,5 @@ vpc=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[
 subnets=$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
 aws cloudformation deploy --stack-name followthru --template-file infra/followthru.yaml \
   --capabilities CAPABILITY_IAM --tags app=followthru --no-fail-on-empty-changeset \
-  --parameter-overrides "VpcId=$vpc" "SubnetIds=$subnets"
+  --parameter-overrides "VpcId=$vpc" "SubnetIds=$subnets" ${GEMINI_KEY_VERSION:+"GeminiKeyVersion=$GEMINI_KEY_VERSION"} ${GEMINI_KEY_SOURCE:+"GeminiKeySource=$GEMINI_KEY_SOURCE"}
 aws cloudformation describe-stacks --stack-name followthru --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text

@@ -37,7 +37,7 @@ export const noGoSchema = z.object({ what, instead: instead.default("") });
 export const noGoPatch = z.object({ instead });
 
 type SessionRow = { id: string; title: string; todo_id: string | null; planned_minutes: number; started_at: unknown; ended_at: unknown };
-type SlipRow = { id: string; pitfall_id: string; session_id: string | null; label: string; minutes_lost: number; at: unknown };
+type SlipRow = { id: string; pitfall_id: string; session_id: string | null; label: string; minutes_lost: number; at: unknown; timed: boolean };
 
 const millis = (value: unknown) => Date.parse(iso(value)!);
 
@@ -83,7 +83,7 @@ export function usualHours(times: number[], zone: string): [number, number] | nu
 export async function noGoList(user: Person, now = new Date()): Promise<NoGoView[]> {
   const [rows, slips] = await Promise.all([
     sql<{ id: string; label: string; instead: string; pinned: boolean; created_at: unknown }>("select * from pitfalls where user_id = $1 order by created_at desc, id", [user.id]),
-    sql<{ pitfall_id: string; minutes_lost: number; at: unknown }>("select pitfall_id, minutes_lost, at from slips where user_id = $1 and at > $2 and at <= $3", [
+    sql<{ pitfall_id: string; minutes_lost: number; at: unknown; timed: boolean }>("select pitfall_id, minutes_lost, at, timed from slips where user_id = $1 and at > $2 and at <= $3", [
       user.id,
       new Date(now.getTime() - LOOK_BACK_DAYS * DAY_MS),
       now,
@@ -91,7 +91,7 @@ export async function noGoList(user: Person, now = new Date()): Promise<NoGoView
   ]);
   const list = rows.map((r): NoGoView => {
     const mine = slips.filter((s) => s.pitfall_id === r.id);
-    const hours = usualHours(mine.map((s) => millis(s.at)), user.timezone);
+    const hours = usualHours(mine.filter((s) => s.timed).map((s) => millis(s.at)), user.timezone);
     return {
       id: r.id,
       label: r.label,
@@ -199,13 +199,13 @@ async function findOrAdd(user: Person, label: string, now: Date): Promise<{ id: 
 }
 
 /** Something pulled them away. It goes on the no-go list, and on the running block if there is one. */
-export async function logSlip(user: Person, input: z.infer<typeof slipSchema>, now = new Date()): Promise<{ id: string; label: string }> {
+export async function logSlip(user: Person, input: z.infer<typeof slipSchema>, now = new Date(), mentioned = false): Promise<{ id: string; label: string }> {
   await rateLimit(`slips:${user.id}`, 200, 86_400);
   const session = await openSession(user, now);
   const pitfall = await findOrAdd(user, input.what, now);
   const id = newId("slp");
-  await sql("insert into slips (id, user_id, pitfall_id, session_id, minutes_lost, at) values ($1, $2, $3, $4, $5, $6)", [
-    id, user.id, pitfall.id, session?.id ?? null, input.minutes, now,
+  await sql("insert into slips (id, user_id, pitfall_id, session_id, minutes_lost, at, timed) values ($1, $2, $3, $4, $5, $6, $7)", [
+    id, user.id, pitfall.id, session?.id ?? null, input.minutes, now, !mentioned || session !== null,
   ]);
   return { id, label: pitfall.label };
 }
@@ -216,12 +216,12 @@ export async function updateSlip(userId: string, id: string, input: z.infer<type
   if (rows.length === 0) throw new HttpError(404, "That's no longer on your list.");
 }
 
-/** From a chat or the journal. Anything that doesn't fit is left out. */
+/** From a chat or the journal, so the time is only known during a block. Anything that doesn't fit is left out. */
 export async function logSaid(user: Person, said: { by: string; minutes: number | null }[], now: Date): Promise<{ id: string; label: string }[]> {
   const logged = [];
   for (const { by, minutes } of said.slice(0, 5)) {
     const input = slipSchema.safeParse({ what: by, minutes: Math.min(480, Math.max(0, Math.round(minutes ?? 0))) });
-    if (input.success) logged.push(await logSlip(user, input.data, now));
+    if (input.success) logged.push(await logSlip(user, input.data, now, true));
   }
   return logged;
 }
@@ -278,7 +278,7 @@ export async function focusToday(user: Person, now: Date): Promise<{ blocks: num
   const blocks = sessions.map((s) => `${s.title} from ${clock(s.started_at)} ${s.ended_at ? `to ${clock(s.ended_at)}` : `(running, ${s.planned_minutes} min planned)`}`);
   const text = [
     `Focus blocks today: ${blocks.join("; ") || "none"}.`,
-    `Got distracted today by: ${slips.map((s, i) => `${said[i]} at ${clock(s.at)}`).join("; ") || "nothing they reported"}.`,
+    `Got distracted today by: ${slips.map((s, i) => `${said[i]} ${s.timed ? `at ${clock(s.at)}` : "(mentioned later, time not known)"}`).join("; ") || "nothing they reported"}.`,
   ].join(" ");
   return { blocks: sessions.length, slips: said, text };
 }

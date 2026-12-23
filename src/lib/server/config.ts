@@ -25,7 +25,7 @@ export const serverConfig = {
   stripeWebhookSecret: () => env("STRIPE_WEBHOOK_SECRET"),
   /** Tag that keeps this app's Stripe objects separate from Advizion's other products. */
   stripeCategory: () => env("STRIPE_CATEGORY") ?? "followthru",
-  /** Set to use our own AWS account for speech-to-text and Claude. The server's IAM role pays and signs. */
+  /** Set to use our own AWS account for speech-to-text, and Claude if there is no Gemini key. The server's IAM role pays and signs. */
   awsAiRegion: () => env("AWS_AI_REGION"),
   awsAiModel: () => env("AWS_AI_MODEL") ?? "global.anthropic.claude-opus-4-6-v1",
   /** FollowThru's own Google OAuth client for calendars. Never AdVizion's. */
@@ -35,6 +35,9 @@ export const serverConfig = {
     const key = env("CONNECTIONS_KEY");
     return clientId && clientSecret && key ? { clientId, clientSecret, key } : null;
   },
+  /** FollowThru's own copy of a paid-tier key. On Google's free tier, Google may use what people write. */
+  geminiKey: () => env("GEMINI_API_KEY"),
+  geminiModel: () => env("GEMINI_MODEL") ?? "gemini-helium",
   openaiKey: () => env("OPENAI_API_KEY"),
   openaiModel: () => env("OPENAI_MODEL") ?? "gpt-5-mini",
   anthropicKey: () => env("ANTHROPIC_API_KEY"),
@@ -59,6 +62,7 @@ export function stripeEnabled(): boolean {
 }
 
 export function coachProvider(): CoachProvider {
+  if (serverConfig.geminiKey()) return "gemini";
   if (serverConfig.awsAiRegion()) return "aws";
   if (serverConfig.openaiKey()) return "openai";
   if (serverConfig.anthropicKey()) return "anthropic";

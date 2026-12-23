@@ -6,7 +6,7 @@ import { checkIns } from "@/lib/server/check-ins";
 import { giveFeedback, handleCoachMessage } from "@/lib/server/coach-chat";
 import { lookAfter } from "@/lib/server/day";
 import { sql } from "@/lib/server/db";
-import { addNoGo, deleteNoGo, finishFocus, focusView, logSlip, noGoList, slipSchema, startFocus, undoSlips, updateNoGo, updateSlip } from "@/lib/server/focus";
+import { addNoGo, deleteNoGo, finishFocus, focusView, logSlip, noGoList, slipSchema, startFocus, startFocusSchema, undoSlips, updateNoGo, updateSlip } from "@/lib/server/focus";
 import { talk, talkSchema, undoTalk } from "@/lib/server/talk";
 import { createTodo, createTodoSchema, listTodos } from "@/lib/server/todos";
 
@@ -159,6 +159,19 @@ describe("telling the app or the coach, without any AI", () => {
     expect(await labels(user, at("10:01"))).toEqual(["TikTok"]);
     await undoTalk(user.id, result.undoId!, at("10:02"));
     expect(await labels(user, at("10:03"))).toEqual([]);
+  });
+
+  it("doesn't take the time you mention something for the time it happened, except during a focus block", async () => {
+    const user = await createDemoUser(zone);
+    for (const d of [0, 1, 2]) await talk(user, talkSchema.parse({ text: "I lost an hour on YouTube after lunch", mode: "evening" }), at("21:00", d));
+    const [youtube] = await noGoList(user, at("21:30", 2));
+    expect(youtube).toMatchObject({ label: "YouTube", times: 3, minutesLost: 180, usually: null });
+    const busy = await createDemoUser(zone);
+    for (const d of [0, 1, 2]) {
+      await startFocus(busy, startFocusSchema.parse({ title: "Study", minutes: 25 }), at("14:00", d));
+      await handleCoachMessage(busy, "I got distracted by TikTok", false, at("14:10", d));
+    }
+    expect((await noGoList(busy, at("15:00", 2)))[0].usually).toBe("between 2 PM and 3 PM");
   });
 
   it("answers what the don'ts are and brings them up in the evening", async () => {

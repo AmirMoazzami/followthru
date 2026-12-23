@@ -66,9 +66,13 @@ Scheduling rules are in `src/lib/planner.ts`, the day in `src/lib/server/todos.t
 
 The coach sees goals, today's to-dos, the last three days of journal entries and the notes. With an AI provider on, that text is sent to it. It gives feedback every evening and on request. It is not a therapist: it doesn't diagnose, and crisis language always gets the 988 answer.
 
+### The coach's AI
+
+Set `GEMINI_API_KEY` to run the coach, the planner and talking on Google Gemini. It is used before every other provider. Use a key from a project with billing: on the free tier Google may use what people write. Online, the key is the secret `followthru/GEMINI_API_KEY`, which `infra/deploy.sh` copies from AdVizion's Google key. The two apps then share one Google bill and one rate limit. To separate them, put a new key in another secret and run `GEMINI_KEY_SOURCE=<that secret> infra/deploy.sh`.
+
 ### Voice and AI on AWS
 
-Set `AWS_AI_REGION=us-west-2` to turn on talking (Amazon Transcribe) and Claude (Amazon Bedrock) with the server's own IAM role. No API keys. The role needs `transcribe:StartStreamTranscription` and `bedrock:InvokeModel`. Audio is transcribed and dropped, never stored.
+Set `AWS_AI_REGION=us-west-2` to turn on talking (Amazon Transcribe) and, without a Gemini key, Claude (Amazon Bedrock) with the server's own IAM role. No API keys. The role needs `transcribe:StartStreamTranscription` and `bedrock:InvokeModel`. Audio is transcribed and dropped, never stored.
 
 ### Google Calendar
 
@@ -114,9 +118,10 @@ Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET
 | `STRIPE_PUBLISHABLE_KEY` | Payment Element in the browser |
 | `STRIPE_WEBHOOK_SECRET` | Verifies `payment_intent.succeeded` |
 | `STRIPE_CATEGORY` | Stripe metadata category. Default `followthru` |
-| `OPENAI_API_KEY` / `OPENAI_MODEL` | Coach. Default model `gpt-5-mini` |
+| `GEMINI_API_KEY` / `GEMINI_MODEL` | Coach, planner and talking. Default model `gemini-helium` |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | Coach without Gemini or AWS. Default model `gpt-5-mini` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Coach if OpenAI is unset |
-| `AWS_AI_REGION` | Voice and Claude through AWS. Used before OpenAI and Anthropic keys |
+| `AWS_AI_REGION` | Voice through AWS, and Claude if there is no Gemini key |
 | `AWS_AI_MODEL` | Bedrock model. Default `global.anthropic.claude-opus-4-6-v1` |
 | `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` | FollowThru's own web OAuth client for calendars |
 | `CONNECTIONS_KEY` | Encrypts stored calendar tokens. Long random string |

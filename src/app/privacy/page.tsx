@@ -22,7 +22,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "The coach",
     body: [
-      "The coach is an AI model. To answer you and to plan your day, it is sent your goals, plan, focus time and no-go list, recent journal entries, notes and chat. It can be wrong, and it is not medical, mental health or financial advice.",
+      "The coach is an AI model, Google Gemini. To answer you and to plan your day, it is sent your goals, plan, focus time and no-go list, recent journal entries, notes and chat. It can be wrong, and it is not medical, mental health or financial advice.",
     ],
   },
   {
@@ -32,7 +32,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Who else handles it",
     body: [
-      "Amazon Web Services (sign-in, storage, speech and AI), Stripe (payments), Google (sign-in and calendar, if you use them) and Apple (notifications on iPhone). There are no ads or ad trackers in the app, and we don't sell your data.",
+      "Amazon Web Services (sign-in, storage and speech), Google (the coach's AI, and sign-in and calendar if you use them), Stripe (payments) and Apple (notifications on iPhone). There are no ads or ad trackers in the app, and we don't sell your data.",
     ],
   },
   {

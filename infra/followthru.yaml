@@ -16,6 +16,14 @@ Parameters:
     Type: String
     Default: advizion.ai
     Description: Verified SES identity. Cognito's built-in sender has a small daily limit.
+  GeminiKeyVersion:
+    Type: String
+    Default: "1"
+    Description: Change it to copy the key again.
+  GeminiKeySource:
+    Type: String
+    Default: advizion/GOOGLE_API_KEY
+    Description: Secret the Gemini key is copied from. Point it at another one to give FollowThru its own key and limits.
 
 Resources:
   # Sign-in
@@ -137,6 +145,14 @@ Resources:
       Name: followthru/CONNECTIONS_KEY
       GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
 
+  # The server reads this copy and never AdVizion's own secret. Replaced in AdVizion? Run infra/deploy.sh with a new GEMINI_KEY_VERSION.
+  GeminiKey:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: followthru/GEMINI_API_KEY
+      Description: !Sub "Gemini for the FollowThru coach, version ${GeminiKeyVersion}"
+      SecretString: !Sub "{{resolve:secretsmanager:${GeminiKeySource}:SecretString}}"
+
   Repository:
     Type: AWS::ECR::Repository
     Properties:
@@ -168,7 +184,7 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: [!Ref DatabaseUrl, !Ref ClientSecret, !Ref CronSecret, !Ref ConnectionsKey]
+                Resource: [!Ref DatabaseUrl, !Ref ClientSecret, !Ref CronSecret, !Ref ConnectionsKey, !Ref GeminiKey]
               - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt Logs.Arn }
               - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: "*" }
               - { Effect: Allow, Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer], Resource: !GetAtt Repository.Arn }

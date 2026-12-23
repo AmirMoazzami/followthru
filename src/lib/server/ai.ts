@@ -13,6 +13,40 @@ type JsonSchema = Record<string, unknown>;
 const TIMEOUT_MS = 30_000;
 let bedrock: AnthropicBedrock | null = null;
 
+/** Thinking counts toward Gemini's output limit, so it gets room of its own on top of the answer. */
+const GEMINI_THINKING_ROOM = 4096;
+
+interface GeminiReply {
+  candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+  promptFeedback?: { blockReason?: string };
+}
+
+/** generateContent and not the Interactions API, which keeps conversations on Google's side. */
+async function callGemini(system: string, turns: ChatTurn[], maxTokens: number, schema?: JsonSchema): Promise<string> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${serverConfig.geminiModel()}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": serverConfig.geminiKey() ?? "", "content-type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns.map((turn) => ({ role: turn.role === "assistant" ? "model" : "user", parts: [{ text: turn.content }] })),
+      generationConfig: {
+        maxOutputTokens: maxTokens + GEMINI_THINKING_ROOM,
+        thinkingConfig: { thinkingLevel: "low" },
+        ...(schema ? { responseMimeType: "application/json", responseJsonSchema: schema } : {}),
+      },
+    }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    const problem = (await res.json().catch(() => null)) as { error?: { status?: string; message?: string } } | null;
+    throw new Error(`Gemini responded ${res.status} ${problem?.error?.status ?? ""} ${problem?.error?.message ?? ""}`.trim());
+  }
+  const json = (await res.json()) as GeminiReply;
+  const answer = json.candidates?.[0];
+  if (answer?.finishReason !== "STOP") throw new Error(`stopped with ${answer?.finishReason ?? json.promptFeedback?.blockReason ?? "no answer"}`);
+  return (answer.content?.parts ?? []).map((part) => (part.thought ? "" : (part.text ?? ""))).join("").trim();
+}
+
 async function callAws(system: string, turns: ChatTurn[], maxTokens: number, schema?: JsonSchema): Promise<string> {
   bedrock ??= new AnthropicBedrock({ awsRegion: serverConfig.awsAiRegion()!, timeout: TIMEOUT_MS, maxRetries: 1 });
   const model = serverConfig.awsAiModel();
@@ -72,6 +106,7 @@ async function callAnthropic(system: string, turns: ChatTurn[], maxTokens: numbe
 async function call(system: string, turns: ChatTurn[], maxTokens: number, schema?: JsonSchema): Promise<string | null> {
   const provider = coachProvider();
   if (provider === "builtin") return null;
+  if (provider === "gemini") return callGemini(system, turns, maxTokens, schema);
   if (provider === "aws") return callAws(system, turns, maxTokens, schema);
   const full = schema ? `${system}\n\nReturn ONLY JSON that matches this JSON Schema:\n${JSON.stringify(schema)}` : system;
   return provider === "openai" ? callOpenAI(full, turns, maxTokens) : callAnthropic(full, turns, maxTokens);

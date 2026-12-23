@@ -287,7 +287,7 @@ export interface JournalEntryView {
 }
 
 /** "aws" is Claude running in our own AWS account. */
-export type CoachProvider = "aws" | "openai" | "anthropic" | "builtin";
+export type CoachProvider = "gemini" | "aws" | "openai" | "anthropic" | "builtin";
 
 export interface PublicConfig {
   appName: string;

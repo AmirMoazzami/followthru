@@ -23,5 +23,5 @@ aws cloudformation deploy --stack-name followthru-site --template-file infra/sit
   "ExecutionRoleArn=$(output ExecutionRoleArn)" "AppTaskRoleArn=$(output AppTaskRoleArn)" \
   "UserPoolId=$(output UserPoolId)" "UserPoolClientId=$(output UserPoolClientId)" \
   "DatabaseUrlArn=$(secret DATABASE_URL)" "CognitoClientSecretArn=$(secret COGNITO_CLIENT_SECRET)" \
-  "CronSecretArn=$(secret CRON_SECRET)" "ConnectionsKeyArn=$(secret CONNECTIONS_KEY)"
+  "CronSecretArn=$(secret CRON_SECRET)" "ConnectionsKeyArn=$(secret CONNECTIONS_KEY)" "GeminiKeyArn=$(secret GEMINI_API_KEY)"
 curl -fsS -o /dev/null -w "https://$domain answered %{http_code}\n" "https://$domain/api/config"
