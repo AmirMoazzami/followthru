@@ -13,7 +13,7 @@ val keystoreProperties = Properties().apply { if (keystoreFile.exists()) keystor
 // Set in gradle.properties, ~/.gradle/gradle.properties, with -PfollowthruApiBaseUrl=... or the
 // ORG_GRADLE_PROJECT_followthruApiBaseUrl environment variable.
 val apiBaseUrl: String = providers.gradleProperty("followthruApiBaseUrl")
-    .orElse("https://followthru.example.com")
+    .orElse("https://followthru.advizion.ai")
     .get()
     .trim()
     .trimEnd('/')

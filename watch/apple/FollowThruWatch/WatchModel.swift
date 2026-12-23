@@ -75,7 +75,7 @@ enum WatchConfig {
         if let trimmed, let url = URL(string: trimmed), url.scheme == "https" || url.scheme == "http" {
             return url
         }
-        return URL(string: "https://followthru.example.com")!
+        return URL(string: "https://followthru.advizion.ai")!
     }
 }
 

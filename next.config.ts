@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
     },
   },
   poweredByHeader: false,
+  // The Dockerfile sets this: a small server with only the files it needs.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   // The e2e tests open 127.0.0.1. Next only trusts localhost by default, and in dev a page
   // whose HMR socket is refused never hydrates. No effect on production.
   allowedDevOrigins: ["127.0.0.1"],

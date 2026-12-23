@@ -130,6 +130,14 @@ FollowThru runs in Advizion's AWS account (`us-west-2`) with its own CloudFormat
 ./infra/migrate.sh   # apply migrations/ to the database, from inside AWS
 ```
 
+The website is a second stack, `followthru-site` (`infra/site.yaml`): the address `followthru.advizion.ai`, its certificate, a load balancer and one server that also runs the once-a-minute job. It holds no data. To put the current commit online:
+
+```bash
+./infra/deploy-site.sh   # build the image, apply migrations, swap the server, roll back if it isn't healthy
+```
+
+`CRON_SECRET` and `CONNECTIONS_KEY` were generated in Secrets Manager. Logs are in CloudWatch under `/ecs/followthru`.
+
 The database only accepts connections from the stack's `AppSecurityGroup`, so a server that needs it must run in that group.
 
 ## Phone apps (iOS and Android)

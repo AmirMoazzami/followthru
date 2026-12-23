@@ -5,7 +5,7 @@ import FoundationNetworking
 @testable import FollowThruCore
 
 final class APIClientTests: XCTestCase {
-    private let baseURL = URL(string: "https://followthru.example.com")!
+    private let baseURL = URL(string: "https://followthru.advizion.ai")!
 
     private func makeClient(token: String? = "ftw_test", transport: MockTransport) -> APIClient {
         APIClient(baseURL: baseURL, token: token, transport: transport)
@@ -20,7 +20,7 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(today.challenges.first?.atStakeCents, 9500)
         let request = try XCTUnwrap(transport.requests.first)
         XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.url?.absoluteString, "https://followthru.example.com/api/watch/today")
+        XCTAssertEqual(request.url?.absoluteString, "https://followthru.advizion.ai/api/watch/today")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer ftw_test")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
         XCTAssertNil(request.httpBody)

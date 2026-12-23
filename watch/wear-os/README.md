@@ -14,6 +14,6 @@ echo 'sdk.dir=/path/to/android-sdk' > local.properties
 ./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://your-followthru-host
 ```
 
-`local.properties` is gitignored. The default base URL is `https://followthru.example.com`.
+`local.properties` is gitignored. The default base URL is `https://followthru.advizion.ai`.
 
 Contract: `docs/watch-api.md` and `docs/watch-day-api.md`.

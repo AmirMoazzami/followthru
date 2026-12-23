@@ -121,7 +121,31 @@ Resources:
       Name: followthru/DATABASE_URL
       SecretString: !Sub "postgres://followthru:{{resolve:secretsmanager:${DatabasePassword}:SecretString}}@${Database.Endpoint.Address}:5432/followthru?sslmode=verify-full&sslrootcert=certs/rds-us-west-2.crt"
 
-  # One-off tasks that need the database, which can't be reached from outside AWS (infra/migrate.sh)
+  # Made here and never leave AWS
+  CronSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: followthru/CRON_SECRET
+      GenerateSecretString: { PasswordLength: 48, ExcludePunctuation: true }
+
+  # Losing this one disconnects every connected calendar.
+  ConnectionsKey:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: followthru/CONNECTIONS_KEY
+      GenerateSecretString: { PasswordLength: 64, ExcludePunctuation: true }
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: followthru
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},"action":{"type":"expire"}}]}'
+
+  # The web server runs here, and so do migrations: the database can't be reached from outside AWS.
   Cluster:
     Type: AWS::ECS::Cluster
     Properties: { ClusterName: followthru }
@@ -142,10 +166,14 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: [!Ref DatabaseUrl, !Ref ClientSecret] }
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref DatabaseUrl, !Ref ClientSecret, !Ref CronSecret, !Ref ConnectionsKey]
               - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt Logs.Arn }
+              - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: "*" }
+              - { Effect: Allow, Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer], Resource: !GetAtt Repository.Arn }
 
-  # For the web server's task, once the site is hosted: speech to text and Claude, nothing else.
+  # For the web server (infra/site.yaml): speech to text and Claude, nothing else.
   AppTaskRole:
     Type: AWS::IAM::Role
     Properties:
@@ -173,11 +201,12 @@ Resources:
       NetworkMode: awsvpc
       Cpu: "256"
       Memory: "512"
+      RuntimePlatform: { CpuArchitecture: ARM64, OperatingSystemFamily: LINUX }
       ExecutionRoleArn: !GetAtt ExecutionRole.Arn
       ContainerDefinitions:
         - Name: migrate
-          Image: public.ecr.aws/docker/library/node:24-slim
-          Command: ["node", "-e", "console.log('Run infra/migrate.sh')"]
+          Image: !Sub ${Repository.RepositoryUri}:migrate
+          Command: ["node", "scripts/migrate.mjs"]
           Secrets: [{ Name: DATABASE_URL, ValueFrom: !Ref DatabaseUrl }]
           LogConfiguration:
             LogDriver: awslogs
@@ -186,7 +215,9 @@ Resources:
 Outputs:
   UserPoolId: { Value: !Ref UserPool }
   UserPoolClientId: { Value: !Ref UserPoolClient }
+  RepositoryUri: { Value: !GetAtt Repository.RepositoryUri }
   DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }
   AppSecurityGroupId: { Value: !Ref AppSecurityGroup }
   AppTaskRoleArn: { Value: !GetAtt AppTaskRole.Arn }
+  ExecutionRoleArn: { Value: !GetAtt ExecutionRole.Arn }
   Subnets: { Value: !Join [",", !Ref SubnetIds] }

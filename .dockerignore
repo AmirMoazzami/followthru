@@ -1,0 +1,14 @@
+*
+!certs
+!migrations
+!public
+!scripts
+!src
+!components.json
+!next.config.ts
+!package.json
+!package-lock.json
+!postcss.config.*
+!tsconfig.json
+**/.env*
+**/.DS_Store

@@ -3,7 +3,7 @@
 The Apple Watch (`watch/apple`) and Wear OS (`watch/wear-os`) apps talk to the
 same backend as the phone app. This document is the contract between them.
 
-- **Base URL**: the deployed FollowThru web app, e.g. `https://followthru.example.com`.
+- **Base URL**: the deployed FollowThru web app, e.g. `https://followthru.advizion.ai`.
   Each watch app reads it from build configuration (see the app READMEs).
 - **Format**: JSON request and response bodies (`Content-Type: application/json`).
 - **Times**: ISO-8601 UTC strings (`2026-12-03T15:30:00.000Z`).
