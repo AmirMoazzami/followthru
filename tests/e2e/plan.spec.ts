@@ -72,5 +72,5 @@ test("reminds before a to-do starts and moves it from the reminder", async ({ pa
   await page.clock.runFor(16_000);
   await expect(page.getByText("Call the bank at 2:00 PM")).toBeVisible();
   await page.getByRole("button", { name: "Can't now" }).last().click();
-  await expect(page.getByTestId("todo")).toContainText("2:30 PM");
+  await expect(page.getByTestId("todo")).toContainText("2:30 PM – 3:00 PM");
 });

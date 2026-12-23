@@ -2,10 +2,13 @@
 
 import useSWR from "swr";
 import type {
+  CalendarConnectionView,
   ChallengeView,
   CoachMessageView,
+  DayView,
   JournalEntryView,
   LedgerEntryView,
+  MemoryView,
   NotificationView,
   PublicConfig,
   TodoView,
@@ -54,6 +57,18 @@ export function useNotifications() {
 
 export function useTodos() {
   return useSWR<{ todos: TodoView[] }>("/api/todos", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useDay() {
+  return useSWR<DayView>("/api/day", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useMemories() {
+  return useSWR<{ memories: MemoryView[] }>("/api/memories", fetcher, noRetryOn401);
+}
+
+export function useCalendarConnection() {
+  return useSWR<CalendarConnectionView>("/api/connect/google", fetcher, noRetryOn401);
 }
 
 export function useJournal() {

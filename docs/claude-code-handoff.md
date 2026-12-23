@@ -43,6 +43,8 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `STRIPE_CATEGORY` | You choose. Leave `followthru` | Defaults to `followthru`. This is the filter that keeps FollowThru out of AdVision's credit and subscription reports. |
 | `CRON_SECRET` | Generate a long random string | `/api/cron/tick` returns 404 until this is set. Penalties, strikes, reminders, and refund retries will not run. |
 | `ADMIN_EMAILS` | Comma-separated Google account emails | `/admin` stays closed. Demo accounts are never admins. |
+| `AWS_AI_REGION` | `us-west-2` | Turns on voice and Claude with the server's IAM role. Unset, talking is hidden and the built-in rules are used. |
+| `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `CONNECTIONS_KEY` | See "Google Calendar" in `README.md` | Calendar sync shows as not set up. |
 | `OPENAI_API_KEY` | OpenAI | Built-in coach is used. It still knows the user's bets and deadlines. |
 | `OPENAI_MODEL` | Optional. Default `gpt-5-mini` | Only used when `OPENAI_API_KEY` is set. |
 | `ANTHROPIC_API_KEY` | Anthropic | Used only when OpenAI is unset. |

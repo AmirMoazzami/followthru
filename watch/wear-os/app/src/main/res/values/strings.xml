@@ -53,6 +53,20 @@
     <string name="task_excused">Excused</string>
     <string name="task_penalty">−%1$s</string>
 
+    <!-- The day -->
+    <string name="day_start">Start my day</string>
+    <string name="day_talk">Tell FollowThru</string>
+    <string name="day_talk_label">What changed? What should I remember?</string>
+    <string name="day_did_you">Did you do it?</string>
+    <string name="day_done">Did it</string>
+    <string name="day_more">15 more min</string>
+    <string name="day_later">Not now</string>
+    <string name="day_gone">This one is no longer on today\'s list.</string>
+    <string name="day_working">Working on it…</string>
+    <string name="alarm_wake_title">Time to get up</string>
+    <string name="alarm_wake_body">Tap to start your day.</string>
+    <string name="alarm_wake_channel">Wake-up alarm</string>
+
     <!-- Check-in -->
     <string name="checkin_title">Did you really do it?</string>
     <string name="checkin_confirm">Confirm</string>

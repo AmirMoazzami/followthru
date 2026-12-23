@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Angry, Frown, Laugh, Loader2, Meh, Smile } from "lucide-react";
+import { Angry, CalendarCheck, Frown, Laugh, Loader2, Meh, Smile } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import { SectionTitle } from "@/components/app/bits";
+import { MicButton } from "@/components/app/mic-button";
+import { sendTalk, TalkOutcome } from "@/components/app/talk";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
 import { useJournal, useMe } from "@/lib/client/hooks";
 import { clockLabel, dateKey, dayLabel, useNow } from "@/lib/client/plan";
-import type { JournalEntryView } from "@/lib/types";
+import type { JournalEntryView, TalkResult } from "@/lib/types";
 
 const MOODS = [
   { value: 1, label: "Rough", icon: Angry },
@@ -25,6 +27,23 @@ function EntryForm({ entry, onSaved, onCancel }: { entry?: JournalEntryView; onS
   const [body, setBody] = useState(entry?.body ?? "");
   const [mood, setMood] = useState<number | null>(entry?.mood ?? null);
   const [busy, setBusy] = useState(false);
+  const [planned, setPlanned] = useState<TalkResult | null>(null);
+
+  const saveAndPlan = async () => {
+    setBusy(true);
+    setPlanned(null);
+    try {
+      setPlanned(await sendTalk({ text: body, mode: "evening", mood }));
+      setBody("");
+      setMood(null);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      // The entry is saved before the planning starts, so show it if it is there.
+      await onSaved();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -69,20 +88,27 @@ function EntryForm({ entry, onSaved, onCancel }: { entry?: JournalEntryView; onS
       <Textarea
         value={body}
         onChange={(e) => setBody(e.target.value.slice(0, 5000))}
-        placeholder="What happened today? What got in the way? What are you proud of?"
+        placeholder="What happened today? What got in the way? What do you need to do tomorrow?"
         aria-label={entry ? "Edit entry" : "Journal entry"}
         className="min-h-32"
       />
-      <div className="flex justify-end gap-2">
+      {planned && <TalkOutcome result={planned} onUndone={() => setPlanned(null)} />}
+      <div className="flex flex-wrap justify-end gap-2">
+        <MicButton disabled={busy} onText={(said) => setBody((b) => `${b}${b ? " " : ""}${said}`.slice(0, 5000))} />
         {onCancel && (
           <Button type="button" variant="ghost" className="h-10 px-4" onClick={onCancel}>
             Cancel
           </Button>
         )}
-        <Button type="submit" className="h-10 px-4" disabled={busy || body.trim() === ""}>
-          {busy && <Loader2 className="animate-spin" />} Save entry
+        <Button type="submit" variant={entry ? "default" : "secondary"} className="h-10 px-4" disabled={busy || body.trim() === ""}>
+          Save entry
         </Button>
       </div>
+      {!entry && (
+        <Button type="button" size="xl" className="w-full" disabled={busy || body.trim() === ""} onClick={() => void saveAndPlan()}>
+          {busy ? <Loader2 className="animate-spin" /> : <CalendarCheck />} Save and plan tomorrow
+        </Button>
+      )}
     </form>
   );
 }

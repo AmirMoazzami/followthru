@@ -12,8 +12,9 @@ export default defineConfig({
     video: "on",
     trace: "retain-on-failure",
   },
+  // Each project comes from its own address, so together they stay under the hourly limit on demo accounts.
   projects: [
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", use: { ...devices["Pixel 7"], extraHTTPHeaders: { "x-forwarded-for": "192.0.2.1" } } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], extraHTTPHeaders: { "x-forwarded-for": "192.0.2.2" } } },
   ],
 });

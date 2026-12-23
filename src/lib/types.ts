@@ -131,7 +131,7 @@ export interface CoachMessageView {
   id: string;
   role: "user" | "assistant";
   content: string;
-  kind: "chat" | "checkin";
+  kind: "chat" | "checkin" | "feedback" | "followup";
   createdAt: string;
 }
 
@@ -148,6 +148,51 @@ export interface TodoView {
   doneAt: string | null;
 }
 
+export interface DaySettingsView {
+  wakeMinutes: number;
+  sleepMinutes: number;
+  eveningMinutes: number;
+  /** Rebuild the rest of the day when something is missed. */
+  autoReplan: boolean;
+  wakeAlarm: boolean;
+  wakeMusicUrl: string;
+  /** Which time boxes put an Android phone in Do Not Disturb. */
+  quietPhone: "off" | "high" | "all";
+}
+
+export interface DayView {
+  settings: DaySettingsView;
+  startedAt: string | null;
+}
+
+export interface DayStartResult {
+  startedAt: string;
+  /** How many of today's to-dos were left over from earlier days. */
+  carried: number;
+  today: TodoView[];
+}
+
+export interface MemoryView {
+  id: string;
+  /** A note the user wrote, a fact worth keeping, or something the coach checks back on. */
+  kind: "note" | "fact" | "struggle";
+  body: string;
+  followUpOn: string | null;
+  createdAt: string;
+}
+
+export interface TalkResult {
+  reply: string;
+  changes: string[];
+  undoId: string | null;
+}
+
+export interface CalendarConnectionView {
+  available: boolean;
+  status: "off" | "ok" | "reconnect";
+  syncedAt: string | null;
+}
+
 export interface JournalEntryView {
   id: string;
   date: string;
@@ -155,6 +200,9 @@ export interface JournalEntryView {
   body: string;
   createdAt: string;
 }
+
+/** "aws" is Claude running in our own AWS account. */
+export type CoachProvider = "aws" | "openai" | "anthropic" | "builtin";
 
 export interface PublicConfig {
   appName: string;
@@ -164,6 +212,7 @@ export interface PublicConfig {
   paymentsLive: boolean;
   emailLoginEnabled: boolean;
   demoLoginEnabled: boolean;
-  coachProvider: "openai" | "anthropic" | "builtin";
+  coachProvider: CoachProvider;
+  voiceEnabled: boolean;
   platformFeePercent: number;
 }

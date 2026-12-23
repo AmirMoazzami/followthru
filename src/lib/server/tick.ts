@@ -1,6 +1,7 @@
 import "server-only";
 import { formatMoney } from "@/lib/format";
 import { buildView, loadBundle, processRefund, syncBundle } from "./challenges";
+import { lookAfterEveryone } from "./day";
 import { sql } from "./db";
 import { sendPushToUser } from "./push";
 import { sendTodoReminders } from "./todos";
@@ -59,6 +60,12 @@ export async function runTick(now = new Date()) {
   } catch (error) {
     console.error(`[tick] to-do reminders failed: ${error instanceof Error ? error.message : "unknown"}`);
   }
+  let daysRebuilt = 0;
+  try {
+    daysRebuilt = await lookAfterEveryone(now);
+  } catch (error) {
+    console.error(`[tick] days failed: ${error instanceof Error ? error.message : "unknown"}`);
+  }
   const pendingRefunds = await sql<{ id: string }>(
     "select id from challenges where payment_status = 'refund_pending' limit 100",
   );
@@ -66,11 +73,13 @@ export async function runTick(now = new Date()) {
 
   await sql("delete from watch_pairings where expires_at < now() - interval '1 day'");
   await sql("delete from rate_limits where window_start < now() - interval '2 days'");
+  await sql("delete from oauth_states where expires_at < now()");
+  await sql("delete from talk_undo where created_at < now() - interval '1 day'");
   await sql("delete from sessions where expires_at < now()");
   await sql("delete from reminders_sent where created_at < now() - interval '3 days'");
   await sql(
     `update challenges set status = 'cancelled', ended_at = now(), end_reason = 'abandoned'
       where status = 'pending_payment' and created_at < now() - interval '3 days'`,
   );
-  return { evaluated, reminders, refundsRetried: pendingRefunds.length };
+  return { evaluated, reminders, daysRebuilt, refundsRetried: pendingRefunds.length };
 }

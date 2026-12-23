@@ -84,6 +84,8 @@ final class WatchModel: ObservableObject {
         case today
         case checkIn(challengeId: String, taskId: String)
         case coach(challengeId: String, taskId: String)
+        case todo(id: String)
+        case talk
         case bet
         case settings
     }
@@ -98,6 +100,8 @@ final class WatchModel: ObservableObject {
     @Published var userName: String = ""
     @Published var today: TodayPayload?
     @Published var todayError: String?
+    /// Nil until it loads, and with a server that has no day plan yet.
+    @Published var day: WatchDay?
     @Published var busy = false
     @Published var banner: String?
     @Published var options: WatchOptions?
@@ -153,11 +157,43 @@ final class WatchModel: ObservableObject {
             let payload = try await client.today()
             today = payload
             if !payload.user.name.isEmpty { userName = payload.user.name }
+            // Goals still show when the day can't load.
+            if let next = try? await client.day() { day = next }
             scheduleAlarms(payload)
         } catch APIError.unauthorized {
             signOutLocally()
         } catch {
             todayError = (error as? LocalizedError)?.errorDescription ?? "Couldn't refresh."
+        }
+    }
+
+    func startDay() async {
+        await changeDay { try await $0.startDay() }
+    }
+
+    func answer(_ todoId: String, _ answer: DayAnswer) async {
+        await changeDay { try await $0.answerTodo(id: todoId, answer: answer) }
+    }
+
+    func talk(_ text: String) async {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        await changeDay { try await $0.talk(text) }
+    }
+
+    private func changeDay(_ change: (APIClient) async throws -> WatchDay) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let next = try await change(client)
+            day = next
+            banner = next.message
+            route = .today
+            if let today { scheduleAlarms(today) }
+        } catch APIError.unauthorized {
+            signOutLocally()
+        } catch {
+            banner = (error as? LocalizedError)?.errorDescription
+            route = .today
         }
     }
 
@@ -254,6 +290,7 @@ final class WatchModel: ObservableObject {
         WatchKeychain.clear()
         client = APIClient(baseURL: WatchConfig.baseURL)
         today = nil
+        day = nil
         route = .pairing
         startPairing()
     }
@@ -284,5 +321,25 @@ final class WatchModel: ObservableObject {
             let request = UNNotificationRequest(identifier: "deadline-\(index)", content: content, trigger: trigger)
             center.add(request)
         }
+        for (index, todo) in (day?.todos ?? []).prefix(20).enumerated() {
+            ring(center, id: "todo-\(index)", at: todo.endAt, title: "Did you do it?", body: todo.title)
+        }
+        if let wakeAt = day?.wakeAt {
+            // Keeps ringing until the day is started, which schedules everything again.
+            for minutes in [0, 1, 2, 4, 7, 10] {
+                ring(center, id: "wake-\(minutes)", at: wakeAt.addingTimeInterval(Double(minutes) * 60), title: "Time to get up", body: "Tap to start your day.")
+            }
+        }
+    }
+
+    private func ring(_ center: UNUserNotificationCenter, id: String, at: Date, title: String, body: String) {
+        let delay = at.timeIntervalSinceNow
+        guard delay > 5 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
     }
 }

@@ -38,7 +38,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <TooltipProvider>{children}</TooltipProvider>
-        <Toaster theme="dark" position="top-center" richColors closeButton />
+        {/* Below the 3.5rem header, so a reminder never covers its buttons. */}
+        <Toaster
+          theme="dark"
+          position="top-center"
+          richColors
+          closeButton
+          offset={{ top: "calc(env(safe-area-inset-top) + 4.25rem)" }}
+          mobileOffset={{ top: "calc(env(safe-area-inset-top) + 4.25rem)" }}
+        />
       </body>
     </html>
   );

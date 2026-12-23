@@ -48,6 +48,22 @@ struct TodayView: View {
             if let banner = model.banner {
                 Text(banner).font(.caption2).foregroundStyle(volt)
             }
+            if let day = model.day {
+                if !day.started {
+                    Button("Start my day") { Task { await model.startDay() } }
+                        .foregroundStyle(volt)
+                        .disabled(model.busy)
+                }
+                ForEach(day.todos) { todo in
+                    Button { model.route = .todo(id: todo.id) } label: {
+                        VStack(alignment: .leading) {
+                            Text(todo.title)
+                            Text(todo.timeLabel).font(.caption2).foregroundStyle(todo.priority == 1 ? warning : muted)
+                        }
+                    }
+                }
+                Button("Tell FollowThru") { model.route = .talk }
+            }
             if model.today?.challenges.isEmpty != false && model.today != nil {
                 Text("No active goal").font(.headline)
                 Text("Put money on a goal and follow through.")
@@ -126,6 +142,42 @@ struct TodayView: View {
         case .missed: return danger
         case .excused, .unknown: return muted
         }
+    }
+}
+
+struct TodoView: View {
+    @EnvironmentObject private var model: WatchModel
+    let id: String
+
+    var body: some View {
+        List {
+            Text(model.day?.todos.first { $0.id == id }?.title ?? "This one is no longer on today's list.").font(.headline)
+            if model.day?.todos.contains(where: { $0.id == id }) == true {
+                Button("Did it") { Task { await model.answer(id, .done) } }
+                Button("15 more min") { Task { await model.answer(id, .more) } }
+                Button("Not now") { Task { await model.answer(id, .later) } }
+            }
+            Button("Back") { model.route = .today }
+        }
+        .disabled(model.busy)
+        .navigationTitle("Did you do it?")
+    }
+}
+
+struct TalkView: View {
+    @EnvironmentObject private var model: WatchModel
+    @State private var said = ""
+
+    var body: some View {
+        List {
+            // Tapping the field opens dictation.
+            TextField("What changed?", text: $said)
+            Button("Do it") { Task { await model.talk(said) } }
+                .disabled(said.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Back") { model.route = .today }
+        }
+        .disabled(model.busy)
+        .navigationTitle("Tell FollowThru")
     }
 }
 

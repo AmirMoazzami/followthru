@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { mutate } from "swr";
@@ -47,6 +47,8 @@ export function SignInPanel() {
   const { data: config } = useConfig();
   const { data: me } = useMe();
   const buttonRef = useRef<HTMLDivElement>(null);
+  // Until the page's code runs, a tap would do nothing.
+  const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [busy, setBusy] = useState<"google" | "demo" | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
 
@@ -161,7 +163,7 @@ export function SignInPanel() {
           size="xl"
           className="w-full"
           onClick={demo}
-          disabled={busy !== null}
+          disabled={!ready || busy !== null}
           data-testid="demo-sign-in"
         >
           {busy === "demo" && <Loader2 className="animate-spin" />}

@@ -16,4 +16,4 @@ echo 'sdk.dir=/path/to/android-sdk' > local.properties
 
 `local.properties` is gitignored. The default base URL is `https://followthru.example.com`.
 
-Contract: `docs/watch-api.md`.
+Contract: `docs/watch-api.md` and `docs/watch-day-api.md`.

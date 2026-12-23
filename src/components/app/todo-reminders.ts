@@ -70,7 +70,7 @@ function remind(todo: TodoView, overdue: boolean) {
   });
   if (isNative() || typeof Notification === "undefined" || Notification.permission !== "granted") return;
   try {
-    const note = new Notification(title, { tag: todo.id, body: overdue ? "Mark it done or move it." : "Can't do it then? Move it." });
+    const note = new Notification(title, { tag: todo.id, body: overdue ? "Mark it done or move it. No answer in 15 minutes and your day gets rebuilt around it." : "Can't do it then? Move it." });
     note.onclick = () => window.focus();
   } catch {
     // some mobile browsers only allow notifications from a service worker

@@ -2,8 +2,9 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Send, Sparkles } from "lucide-react";
+import { ClipboardCheck, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
@@ -92,13 +93,25 @@ export function CoachScreen() {
     }
   };
 
+  const feedback = async () => {
+    if (sending) return;
+    setSending(true);
+    try {
+      await api("/api/coach/feedback", { method: "POST" });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+    await mutate();
+    setSending(false);
+  };
+
   return (
     <div className="flex h-[calc(100dvh-12.5rem)] flex-col">
       <div className="mb-3">
         <h1 className="text-2xl font-semibold tracking-tight">Coach</h1>
         <p className="text-sm text-muted-foreground">
           {data?.provider && data.provider !== "builtin"
-            ? "Ask anything. Your coach knows your goals, your deadlines and your deposit."
+            ? "Ask anything. Your coach knows your goals, your day and what you told it."
             : "Ask anything. Your coach works from your goals and deadlines."}
         </p>
       </div>
@@ -125,6 +138,11 @@ export function CoachScreen() {
               {message.kind === "checkin" && message.role === "user" && (
                 <p className="mb-1 text-[11px] font-semibold tracking-wide uppercase opacity-70">Daily check-in</p>
               )}
+              {(message.kind === "feedback" || message.kind === "followup") && (
+                <p className="mb-1 text-[11px] font-semibold tracking-wide text-primary uppercase">
+                  {message.kind === "feedback" ? "Your day" : "Checking in"}
+                </p>
+              )}
               {message.content}
             </div>
           </div>
@@ -150,6 +168,9 @@ export function CoachScreen() {
               <Sparkles /> Daily check-in
             </Button>
           )}
+          <Button size="sm" variant="secondary" className="shrink-0" disabled={sending} onClick={feedback}>
+            <ClipboardCheck /> Give me feedback on today
+          </Button>
           {PROMPTS.map((prompt) => (
             <Button key={prompt} size="sm" variant="secondary" className="shrink-0" disabled={sending} onClick={() => send(prompt, false)}>
               {prompt}
@@ -177,6 +198,7 @@ export function CoachScreen() {
             aria-label="Message your coach"
             className="max-h-32 min-h-12 flex-1 resize-none"
           />
+          <MicButton disabled={sending} onText={(said) => void send(said.slice(0, 1000), false)} />
           <Button type="submit" size="icon-lg" disabled={sending || draft.trim() === ""} aria-label="Send">
             {sending ? <Loader2 className="animate-spin" /> : <Send />}
           </Button>

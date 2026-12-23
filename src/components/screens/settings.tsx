@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader, SectionTitle, Stat } from "@/components/app/bits";
+import { CalendarSettings, DaySettings } from "@/components/app/day-settings";
 import { api, errorMessage } from "@/lib/client/api";
 import { useMe, useWatches } from "@/lib/client/hooks";
 import {
@@ -50,7 +51,7 @@ export function SettingsScreen() {
     setSigningOut(true);
     try {
       await api("/api/auth/logout", { body: { pushToken: storedPushToken() ?? undefined } });
-      await scheduleAlarms([], []);
+      await scheduleAlarms({ challenges: [], todos: [], day: null });
       // A full load, so nothing this account cached is left for the next one.
       window.location.replace("/");
     } catch (error) {
@@ -71,6 +72,9 @@ export function SettingsScreen() {
         <Stat label="Got back" value={formatMoney(stats.refundedCents)} />
         <Stat label="Donated" value={formatMoney(stats.donatedCents)} />
       </section>
+
+      <DaySettings />
+      <CalendarSettings />
 
       <section>
         <SectionTitle>Alarms</SectionTitle>

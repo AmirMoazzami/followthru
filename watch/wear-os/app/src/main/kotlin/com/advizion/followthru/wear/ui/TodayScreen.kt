@@ -32,7 +32,9 @@ import com.advizion.followthru.wear.data.ChallengeStatus
 import com.advizion.followthru.wear.data.NextDeadline
 import com.advizion.followthru.wear.data.TaskKind
 import com.advizion.followthru.wear.data.TaskStatus
+import com.advizion.followthru.wear.data.WatchDay
 import com.advizion.followthru.wear.data.WatchTask
+import com.advizion.followthru.wear.data.WatchTodo
 import com.advizion.followthru.wear.ui.theme.Brand
 import java.time.Duration
 import java.time.Instant
@@ -41,6 +43,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun TodayScreen(
     state: TodayUiState,
+    day: WatchDay?,
+    onStartDay: () -> Unit,
+    onTodoClick: (WatchTodo) -> Unit,
+    onTalk: () -> Unit,
     onRetry: () -> Unit,
     onTaskClick: (Challenge, WatchTask) -> Unit,
     onNewBet: () -> Unit,
@@ -57,6 +63,10 @@ fun TodayScreen(
         )
         is TodayUiState.Loaded -> TodayList(
             state = state,
+            day = day,
+            onStartDay = onStartDay,
+            onTodoClick = onTodoClick,
+            onTalk = onTalk,
             onRetry = onRetry,
             onTaskClick = onTaskClick,
             onNewBet = onNewBet,
@@ -69,6 +79,10 @@ fun TodayScreen(
 @Composable
 private fun TodayList(
     state: TodayUiState.Loaded,
+    day: WatchDay?,
+    onStartDay: () -> Unit,
+    onTodoClick: (WatchTodo) -> Unit,
+    onTalk: () -> Unit,
     onRetry: () -> Unit,
     onTaskClick: (Challenge, WatchTask) -> Unit,
     onNewBet: () -> Unit,
@@ -92,6 +106,11 @@ private fun TodayList(
     ListScreen(title = stringResource(R.string.today_title)) {
         state.refreshError?.let { error ->
             item(key = "refresh-error") { RefreshFailed(error, onRetry) }
+        }
+        if (day != null) {
+            if (!day.started) item(key = "start-day") { StartDayButton(onStartDay) }
+            items(day.todos, key = { "todo-${it.id}" }) { todo -> TodoButton(todo) { onTodoClick(todo) } }
+            item(key = "talk") { TalkButton(onTalk) }
         }
         if (challenges.isEmpty()) {
             item(key = "empty-title") {

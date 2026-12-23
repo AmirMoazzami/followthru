@@ -2,23 +2,26 @@ import "server-only";
 import { DateTime } from "luxon";
 import { z } from "zod";
 import { TODO_REMINDER_OPTIONS } from "@/lib/catalog";
-import { betInterval, placeItem, POSTPONE_GAP_MINUTES, replanDay, type Interval, type Move, type PlanItem, type Priority } from "@/lib/planner";
+import {
+  betInterval, makeRoom, placeItem, POSTPONE_GAP_MINUTES, replanDay, type DayWindow,
+  type Interval, type Move, type PlanItem, type Priority,
+} from "@/lib/planner";
 import type { TodoView } from "@/lib/types";
 import { buildView, loadLiveBundles } from "./challenges";
+import { dayStartedAt, dayWindow, getDaySettings, local, type Person } from "./day-settings";
 import { iso, sql, transaction, type Query } from "./db";
 import { HttpError } from "./http";
 import { newId } from "./ids";
-import { insertNotification, type NewNotification } from "./notify";
+import { deliverLater, insertNotification, type NewNotification } from "./notify";
 import { sendPushToUser } from "./push";
 
 const MAX_OPEN_TODOS = 200;
+/** How long after a time box ends before an unanswered to-do counts as missed. */
+const MISSED_AFTER_MS = 15 * 60_000;
 
-interface Owner {
-  id: string;
-  timezone: string;
-}
+type Owner = Person;
 
-type TodoRow = {
+export type TodoRow = {
   id: string;
   user_id: string;
   title: string;
@@ -26,6 +29,7 @@ type TodoRow = {
   duration_minutes: number;
   scheduled_at: unknown;
   fixed: boolean;
+  timed: boolean;
   remind_minutes: number;
   status: string;
   postponed_count: number;
@@ -60,8 +64,9 @@ export const updateTodoSchema = z
   .refine((v) => (v.date === undefined) === (v.startMinutes === undefined), "Send a date and a time together");
 
 export const postponeSchema = z.object({ to: z.enum(["later", "tomorrow"]) });
+export const answerSchema = z.object({ answer: z.enum(["done", "more", "later"]) });
 
-function todoView(r: TodoRow): TodoView {
+export function todoView(r: TodoRow): TodoView {
   return {
     id: r.id,
     title: r.title,
@@ -76,13 +81,15 @@ function todoView(r: TodoRow): TodoView {
   };
 }
 
-function planItem(r: TodoRow): PlanItem {
+/** A time the user chose holds until it passes. After that only appointments (`fixed`) stay put. */
+function planItem(r: TodoRow, now: Date): PlanItem {
+  const scheduledAt = Date.parse(iso(r.scheduled_at)!);
   return {
     id: r.id,
     priority: r.priority as Priority,
     durationMinutes: r.duration_minutes,
-    scheduledAt: Date.parse(iso(r.scheduled_at)!),
-    fixed: r.fixed,
+    scheduledAt,
+    fixed: r.fixed || (r.timed && scheduledAt >= now.getTime()),
   };
 }
 
@@ -90,6 +97,15 @@ function localTime(date: string, startMinutes: number, zone: string): number {
   return DateTime.fromISO(date, { zone })
     .set({ hour: Math.floor(startMinutes / 60), minute: startMinutes % 60 })
     .toMillis();
+}
+
+/** Time that can't be booked: goal deadlines, and what is busy in a connected calendar. */
+async function busyIntervals(userId: string, now: Date): Promise<Interval[]> {
+  const [deadlines, rows] = await Promise.all([
+    betIntervals(userId, now),
+    sql<{ busy: Interval[] }>("select busy from connections where user_id = $1", [userId]),
+  ]);
+  return [...deadlines, ...rows.flatMap((r) => r.busy).filter((b) => b.end > now.getTime())];
 }
 
 /** Open bet deadlines in real time. Demo bets can run ahead, so their offset is taken off. */
@@ -120,7 +136,7 @@ async function withPlan<T>(user: Owner, fn: (q: Query, open: TodoRow[]) => Promi
 
 async function reschedule(q: Query, userId: string, moves: Move[]) {
   for (const move of moves) {
-    await q("update todos set scheduled_at = $3, reminded_at = null, nudged_at = null where id = $1 and user_id = $2", [
+    await q("update todos set scheduled_at = $3, timed = false, reminded_at = null, nudged_at = null where id = $1 and user_id = $2", [
       move.id,
       userId,
       new Date(move.scheduledAt),
@@ -151,7 +167,7 @@ async function loadTodo(q: Query, userId: string, id: string): Promise<TodoRow> 
 }
 
 export async function createTodo(user: Owner, input: z.infer<typeof createTodoSchema>, now = new Date()) {
-  const bets = await betIntervals(user.id, now);
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
   return withPlan(user, async (q, open) => {
     if (open.length >= MAX_OPEN_TODOS) throw new HttpError(409, "That's a lot of open to-dos. Finish or delete a few first.");
     const id = newId("tdo");
@@ -163,19 +179,21 @@ export async function createTodo(user: Owner, input: z.infer<typeof createTodoSc
     if (input.startMinutes !== undefined) {
       scheduledAt = localTime(date, input.startMinutes, user.timezone);
       if (scheduledAt < now.getTime() - 60_000) throw new HttpError(400, "That time has already passed. Pick a later one.");
+      const mine: PlanItem = { id, priority: input.priority, durationMinutes: input.durationMinutes, scheduledAt, fixed: true };
+      displaced = makeRoom(mine, open.map((r) => planItem(r, now)), bets, now.getTime(), user.timezone, window);
     } else {
       const draft: PlanItem = { id, priority: input.priority, durationMinutes: input.durationMinutes, scheduledAt: 0, fixed: false };
       const after = Math.max(now.getTime(), localTime(date, 0, user.timezone));
-      const placed = placeItem(draft, open.map(planItem), bets, after, user.timezone);
+      const placed = placeItem(draft, open.map((r) => planItem(r, now)), bets, after, user.timezone, window);
       if (!placed) throw new HttpError(409, FULL);
       ({ scheduledAt, displaced } = placed);
     }
     const [row] = await q<TodoRow>(
-      `insert into todos (id, user_id, title, priority, duration_minutes, scheduled_at, fixed, remind_minutes, reminded_at)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning *`,
+      `insert into todos (id, user_id, title, priority, duration_minutes, scheduled_at, fixed, remind_minutes, reminded_at, timed)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning *`,
       [id, user.id, input.title, input.priority, input.durationMinutes, new Date(scheduledAt),
         input.fixed && input.startMinutes !== undefined, input.remindMinutes,
-        remindedAt(scheduledAt, input.remindMinutes, now)],
+        remindedAt(scheduledAt, input.remindMinutes, now), input.startMinutes !== undefined],
     );
     await reschedule(q, user.id, displaced);
     return { todo: todoView(row), moved: displaced.length };
@@ -183,7 +201,8 @@ export async function createTodo(user: Owner, input: z.infer<typeof createTodoSc
 }
 
 export async function updateTodo(user: Owner, id: string, input: z.infer<typeof updateTodoSchema>, now = new Date()): Promise<TodoView> {
-  return transaction(async (q) => {
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  return withPlan(user, async (q, open) => {
     const row = await loadTodo(q, user.id, id);
     let scheduledAt = Date.parse(iso(row.scheduled_at)!);
     if (input.date !== undefined && input.startMinutes !== undefined) {
@@ -191,46 +210,52 @@ export async function updateTodo(user: Owner, id: string, input: z.infer<typeof 
       if (next !== scheduledAt && next < now.getTime() - 60_000) throw new HttpError(400, "That time has already passed. Pick a later one.");
       scheduledAt = next;
     }
+    const moved = scheduledAt !== Date.parse(iso(row.scheduled_at)!);
     const remind = input.remindMinutes ?? row.remind_minutes;
-    const resetReminder = scheduledAt !== Date.parse(iso(row.scheduled_at)!) || remind !== row.remind_minutes;
+    const resetReminder = moved || remind !== row.remind_minutes;
     const done = input.done ?? row.status === "done";
     const [updated] = await q<TodoRow>(
       `update todos set title = $3, priority = $4, duration_minutes = $5, remind_minutes = $6, fixed = $7, scheduled_at = $8,
               status = $9, done_at = case when $9 = 'done' then coalesce(done_at, $10::timestamptz) end,
               reminded_at = case when $11 then null else reminded_at end,
-              nudged_at = case when $11 then null else nudged_at end
+              nudged_at = case when $11 then null else nudged_at end,
+              timed = timed or $12
         where id = $1 and user_id = $2 returning *`,
       [id, user.id, input.title ?? row.title, input.priority ?? row.priority, input.durationMinutes ?? row.duration_minutes,
-        remind, input.fixed ?? row.fixed, new Date(scheduledAt), done ? "done" : "open", now, resetReminder],
+        remind, input.fixed ?? row.fixed, new Date(scheduledAt), done ? "done" : "open", now, resetReminder, moved],
     );
+    if (moved && !done) {
+      const others = open.filter((r) => r.id !== id).map((r) => planItem(r, now));
+      await reschedule(q, user.id, makeRoom({ ...planItem(updated, now), fixed: true }, others, bets, now.getTime(), user.timezone, window));
+    }
     return todoView(updated);
   });
 }
 
-export async function deleteTodo(user: Owner, id: string): Promise<void> {
+export async function deleteTodo(user: Pick<Owner, "id">, id: string): Promise<void> {
   const rows = await sql("delete from todos where id = $1 and user_id = $2 returning id", [id, user.id]);
   if (rows.length === 0) throw new HttpError(404, "To-do not found.");
 }
 
 /** "I can't do it now": the next time that works today, or tomorrow. */
 export async function postponeTodo(user: Owner, id: string, to: "later" | "tomorrow", now = new Date()) {
-  const bets = await betIntervals(user.id, now);
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
   return withPlan(user, async (q, open) => {
     const row = open.find((r) => r.id === id);
     if (!row) {
       await loadTodo(q, user.id, id);
       throw new HttpError(409, "This one is already done.");
     }
-    const item = planItem(row);
+    const item = planItem(row, now);
     const from = Math.max(now.getTime(), item.scheduledAt);
     const after =
       to === "later"
         ? from + POSTPONE_GAP_MINUTES * 60_000
         : DateTime.fromMillis(from, { zone: user.timezone }).plus({ days: 1 }).startOf("day").toMillis();
-    const placed = placeItem(item, open.filter((r) => r.id !== id).map(planItem), bets, after, user.timezone);
+    const placed = placeItem(item, open.filter((r) => r.id !== id).map((r) => planItem(r, now)), bets, after, user.timezone, window);
     if (!placed) throw new HttpError(409, FULL);
     await q(
-      `update todos set scheduled_at = $3, reminded_at = $4, nudged_at = null, postponed_count = postponed_count + 1
+      `update todos set scheduled_at = $3, reminded_at = $4, nudged_at = null, timed = false, postponed_count = postponed_count + 1
         where id = $1 and user_id = $2`,
       [id, user.id, new Date(placed.scheduledAt), remindedAt(placed.scheduledAt, row.remind_minutes, now)],
     );
@@ -239,13 +264,112 @@ export async function postponeTodo(user: Owner, id: string, to: "later" | "tomor
   });
 }
 
+async function rebuild(q: Query, user: Owner, open: TodoRow[], bets: Interval[], window: DayWindow, now: Date, keep: string[] = []) {
+  const items = open.map((r) => planItem(r, now)).map((i) => (keep.includes(i.id) ? { ...i, fixed: true } : i));
+  const moves = replanDay(items, bets, now.getTime(), user.timezone, window);
+  await reschedule(q, user.id, moves);
+  const endOfToday = local(now, user.timezone).endOfDay;
+  return { moves, moved: moves.length, rolledOver: moves.filter((m) => m.scheduledAt > endOfToday).length };
+}
+
 export async function replanTodos(user: Owner, now = new Date()) {
-  const bets = await betIntervals(user.id, now);
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
   return withPlan(user, async (q, open) => {
-    const moves = replanDay(open.map(planItem), bets, now.getTime(), user.timezone);
-    await reschedule(q, user.id, moves);
-    const endOfToday = DateTime.fromJSDate(now, { zone: user.timezone }).endOf("day").toMillis();
-    return { moved: moves.length, rolledOver: moves.filter((m) => m.scheduledAt > endOfToday).length };
+    const { moved, rolledOver } = await rebuild(q, user, open, bets, window, now);
+    return { moved, rolledOver };
+  });
+}
+
+const endOf = (r: TodoRow) => Date.parse(iso(r.scheduled_at)!) + r.duration_minutes * 60_000;
+
+/** What is on right now. It keeps its box while the rest of the day moves around it. */
+const running = (r: TodoRow, now: Date) => Date.parse(iso(r.scheduled_at)!) <= now.getTime() && endOf(r) > now.getTime();
+
+/** The answer to "did you do it?". "more" keeps going for 15 minutes and shifts what follows. */
+export async function answerTodo(user: Owner, id: string, answer: "done" | "more" | "later", now = new Date()) {
+  if (answer === "done") await updateTodo(user, id, { done: true }, now);
+  else if (answer === "later") await postponeTodo(user, id, "later", now);
+  else {
+    const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+    await withPlan(user, async (q, open) => {
+      const row = open.find((r) => r.id === id);
+      if (!row) throw new HttpError(409, "This one is already done.");
+      const start = Date.parse(iso(row.scheduled_at)!);
+      const minutes = Math.ceil((now.getTime() + MISSED_AFTER_MS - start) / 300_000) * 5;
+      if (start > now.getTime() || minutes > 480) throw new HttpError(409, "Move this one to a new time instead.");
+      await q("update todos set duration_minutes = $3, nudged_at = null where id = $1 and user_id = $2", [id, user.id, minutes]);
+      const item = { ...planItem(row, now), durationMinutes: minutes, fixed: true };
+      const others = open.filter((r) => r.id !== id).map((r) => planItem(r, now));
+      await reschedule(q, user.id, makeRoom(item, others, bets, now.getTime(), user.timezone, window));
+    });
+  }
+  return { todos: await listTodos(user, now) };
+}
+
+/** Begins the day: everything planned or carried over is laid out from this moment, most important first. */
+export async function startDay(user: Owner, now = new Date()) {
+  const before = await dayStartedAt(user, now);
+  const { date, startOfDay, endOfDay } = local(now, user.timezone);
+  await sql("insert into day_starts (user_id, local_date, started_at) values ($1, $2, $3) on conflict do nothing", [user.id, date, now]);
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  return withPlan(user, async (q, open) => {
+    const carried = open.filter((r) => Date.parse(iso(r.scheduled_at)!) < startOfDay).length;
+    if (!before) await rebuild(q, user, open, bets, window, now);
+    const today = (await q<TodoRow>("select * from todos where user_id = $1 and status = 'open' and scheduled_at <= $2 order by scheduled_at", [
+      user.id,
+      new Date(endOfDay),
+    ])).map(todoView);
+    return { startedAt: before ?? now.toISOString(), carried, today };
+  });
+}
+
+/** Moves flexible to-dos off meetings that turned up in a connected calendar. */
+export async function makeWay(user: Owner, meetings: Interval[], now = new Date()): Promise<void> {
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  await withPlan(user, async (q, open) => {
+    const hit = (r: TodoRow) => !r.fixed && !running(r, now) && endOf(r) > now.getTime() && meetings.some((m) => Date.parse(iso(r.scheduled_at)!) < m.end && endOf(r) > m.start);
+    const inTheWay = open.filter(hit);
+    for (const row of inTheWay.sort((a, b) => a.priority - b.priority)) {
+      const others = (await q<TodoRow>("select * from todos where user_id = $1 and status = 'open' and id <> $2", [user.id, row.id])).filter((r) => !hit(r));
+      const placed = placeItem({ ...planItem(row, now), fixed: false }, others.map((r) => ({ ...planItem(r, now), fixed: true })), bets, now.getTime(), user.timezone, window);
+      if (placed) await reschedule(q, user.id, [{ id: row.id, scheduledAt: placed.scheduledAt }]);
+    }
+  });
+}
+
+/** Rebuilds the rest of today once something was missed and nobody said why. */
+export async function catchUp(user: Owner, now = new Date()): Promise<{ missed: string[]; next: TodoView | null } | null> {
+  const settings = await getDaySettings(user.id);
+  const { minutes } = local(now, user.timezone);
+  if (!settings.autoReplan || minutes < settings.wakeMinutes || minutes >= settings.sleepMinutes) return null;
+  const isMissed = (r: TodoRow) => !r.fixed && endOf(r) + MISSED_AFTER_MS <= now.getTime();
+  const [bets, window] = await Promise.all([busyIntervals(user.id, now), dayWindow(user, now)]);
+  return withPlan(user, async (q, open) => {
+    const missed = open.filter(isMissed);
+    if (missed.length === 0) return null;
+    const { moves } = await rebuild(q, user, open, bets, window, now, open.filter((r) => running(r, now)).map((r) => r.id));
+    if (moves.length === 0) return null;
+    await q("update todos set postponed_count = postponed_count + 1 where id = any($1::text[]) and user_id = $2", [
+      missed.map((r) => r.id),
+      user.id,
+    ]);
+    const [next] = await q<TodoRow>(
+      "select * from todos where user_id = $1 and status = 'open' and scheduled_at >= $2 order by scheduled_at limit 1",
+      [user.id, now],
+    );
+    const time = (r: TodoRow) => DateTime.fromISO(iso(r.scheduled_at)!, { zone: user.timezone });
+    const label = next && `${next.title} at ${time(next).toFormat("h:mm a")}${time(next).toMillis() > local(now, user.timezone).endOfDay ? time(next).toFormat("' on 'cccc") : ""}`;
+    // One standing note instead of a pile of them.
+    await q("delete from notifications where user_id = $1 and kind = 'day_rebuilt' and read_at is null", [user.id]);
+    const note = {
+      userId: user.id,
+      kind: "day_rebuilt",
+      title: "I rebuilt your day",
+      body: `${missed.length === 1 ? `"${missed[0].title}" wasn't marked done` : `${missed.length} to-dos weren't marked done`}, so the most important things come first now.${label ? ` Next: ${label}.` : ""}`,
+    };
+    await insertNotification(q, note);
+    deliverLater([note]);
+    return { missed: missed.map((r) => r.title), next: next ? todoView(next) : null };
   });
 }
 
@@ -279,7 +403,7 @@ export async function sendTodoReminders(now = new Date()): Promise<number> {
       userId: t.user_id,
       kind: "todo_overdue",
       title: `Did you get to "${t.title}"?`,
-      body: "Mark it done, or move it to another time.",
+      body: "Mark it done or ask for more time. If I don't hear from you in 15 minutes, I'll fit it back into your day.",
     })),
   ];
   for (const note of notes) {

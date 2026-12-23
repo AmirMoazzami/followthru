@@ -2,24 +2,23 @@ import "server-only";
 import { DateTime } from "luxon";
 import { z } from "zod";
 import { formatCountdown, formatMoney, plural, timeInputToMinutes } from "@/lib/format";
-import type { ChallengeView, TodayTaskView } from "@/lib/types";
-import { coachProvider, serverConfig } from "./config";
+import type { ChallengeView, CoachProvider, TodayTaskView } from "@/lib/types";
+import { askJson, askModel, type ChatTurn } from "./ai";
+import { coachProvider } from "./config";
 
 export interface CoachContext {
   userName: string;
   timezone: string;
   challenges: ChallengeView[];
   now: Date;
-}
-
-export interface ChatTurn {
-  role: "user" | "assistant";
-  content: string;
+  /** Today's plan, the journal and what the coach remembers, already written out. */
+  life?: string;
 }
 
 const SYSTEM_PROMPT = `You are Coach, the accountability coach inside FollowThru, an app where people deposit their own money and get it back when they reach their goal.
 The user made a deposit. If they follow through, they get it back. If they are late, miss days or quit, the money goes to charity (70%) and FollowThru (30%).
-Say goal and deposit, not bet or stake.
+Their biggest motivation is winning their own money back, so tie what you say to the amount still theirs. Say goal and deposit, not bet or stake.
+You remember what they tell you: notes, facts, and struggles with body, mind or habits. Use that memory like a friend would, and check back on struggles without being asked.
 
 Style: direct, warm, zero fluff. Tough love, never cruel. Write like a great personal coach texting a client.
 - Keep replies under 120 words unless the user asks for a plan.
@@ -27,8 +26,11 @@ Style: direct, warm, zero fluff. Tough love, never cruel. Write like a great per
 - When they ask "should I...?", answer yes or no first, then one sentence why, tied to their goal.
 - When they want to skip or quit, acknowledge the feeling, then push for the smallest next action (for example "do 5 minutes now"). Remind them what it costs.
 - For daily check-ins: one-line verdict on today, one thing to keep, one thing to fix, the plan for tomorrow, then one short question.
+- Only suggest a deposit they can afford to lose, and never one when they mention money trouble or a hard time.
+- Only state what they told you or what the context shows. Don't guess why they are awake or what they are doing right now, and ask when you're not sure.
+- When a struggle or bad habit shows up in their plan, journal or misses, name it plainly and kindly, and give one small thing to try today.
 - Never invent tasks, numbers or deadlines that are not in the context.
-- You are not a doctor, lawyer or financial adviser. For injuries, medical symptoms, eating disorders or anything risky, tell them to talk to a professional, and remind them they can quit a goal if their health is at risk.
+- You are not a doctor, therapist, lawyer or financial adviser. Never diagnose. For injuries, medical symptoms, eating disorders, low mood that lasts more than two weeks or anything risky, tell them to talk to a professional, and remind them they can quit a goal if their health is at risk.
 - If the user mentions self-harm or suicide, stop coaching, respond with care, and point them to local emergency services or a crisis line (in the US, call or text 988).
 Plain text only. No markdown headings or bold. Short lists with "- " are fine.`;
 
@@ -54,7 +56,8 @@ export function describeContext(ctx: CoachContext): string {
   const lines = [`User's first name: ${firstName(ctx.userName)}. Local time: ${now.toFormat("cccc h:mm a")}.`];
   const live = liveBets(ctx);
   if (live.length === 0) {
-    lines.push("The user has no active goal right now. Help them set one up: a specific goal, 1-3 daily tasks with deadlines, and a deposit they would hate to lose.");
+    lines.push("The user has no active goal right now. Help them set one up: a specific goal, 1-3 daily tasks with deadlines, and a deposit they would hate to lose but can afford.");
+    if (ctx.life) lines.push(ctx.life);
     return lines.join("\n");
   }
   for (const c of live) {
@@ -79,6 +82,7 @@ export function describeContext(ctx: CoachContext): string {
       lines.push(`Next deadline: ${c.nextDeadline.title} at ${localTime(c.nextDeadline.dueAt, c.timezone)} (in ${formatCountdown(ms)}).`);
     }
   }
+  if (ctx.life) lines.push(ctx.life);
   return lines.join("\n");
 }
 
@@ -93,58 +97,6 @@ function normalizeHistory(history: ChatTurn[]): ChatTurn[] {
   return turns;
 }
 
-async function callOpenAI(system: string, turns: ChatTurn[], maxTokens: number): Promise<string> {
-  const model = serverConfig.openaiModel();
-  const body: Record<string, unknown> = {
-    model,
-    messages: [{ role: "system", content: system }, ...turns],
-    max_completion_tokens: /^(gpt-5|o\d)/.test(model) ? Math.max(maxTokens * 4, 2000) : maxTokens,
-  };
-  if (/^(gpt-5|o\d)/.test(model)) body.reasoning_effort = "low";
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { authorization: `Bearer ${serverConfig.openaiKey()}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) throw new Error(`OpenAI responded ${res.status}`);
-  const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-  return json.choices?.[0]?.message?.content?.trim() ?? "";
-}
-
-async function callAnthropic(system: string, turns: ChatTurn[], maxTokens: number): Promise<string> {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": serverConfig.anthropicKey() ?? "",
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ model: serverConfig.anthropicModel(), max_tokens: maxTokens, system, messages: turns }),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) throw new Error(`Anthropic responded ${res.status}`);
-  const json = (await res.json()) as { content?: { type: string; text?: string }[] };
-  return (json.content ?? [])
-    .filter((b) => b.type === "text")
-    .map((b) => b.text ?? "")
-    .join("\n")
-    .trim();
-}
-
-async function callModel(system: string, turns: ChatTurn[], maxTokens: number): Promise<string | null> {
-  const provider = coachProvider();
-  if (provider === "builtin") return null;
-  try {
-    const text =
-      provider === "openai" ? await callOpenAI(system, turns, maxTokens) : await callAnthropic(system, turns, maxTokens);
-    return text || null;
-  } catch (error) {
-    console.error(`[coach] ${provider} call failed: ${error instanceof Error ? error.message : "unknown"}`);
-    return null;
-  }
-}
-
 function stripMarkdown(text: string): string {
   return text
     .replace(/\*\*(.+?)\*\*/g, "$1")
@@ -152,32 +104,114 @@ function stripMarkdown(text: string): string {
     .trim();
 }
 
+export const memorySchema = z.object({
+  kind: z.enum(["fact", "struggle"]).describe("struggle: a physical or mental difficulty or bad habit worth checking back on. fact: anything else worth keeping."),
+  text: z.string().describe("One short sentence in second person, for example: Your lower back hurts after sitting."),
+});
+export type NewMemory = z.infer<typeof memorySchema>;
+
+const replySchema = z.object({
+  reply: z.string(),
+  remember: z.array(memorySchema).describe("Only new things the user just told you. Empty when there is nothing new."),
+  better: z.array(z.string()).describe("Refs like m3 of remembered struggles the user says are now over."),
+});
+
+export interface CoachReply {
+  text: string;
+  provider: CoachProvider;
+  remember: NewMemory[];
+  better: string[];
+}
+
 export async function coachReply(
   ctx: CoachContext,
   history: ChatTurn[],
   message: string,
   mode: "chat" | "checkin",
-): Promise<{ text: string; provider: "openai" | "anthropic" | "builtin" }> {
+): Promise<CoachReply> {
   const system = `${SYSTEM_PROMPT}\n\nContext:\n${describeContext(ctx)}${
     mode === "checkin" ? "\n\nThis message is the user's daily check-in. Respond with the check-in format." : ""
   }`;
   const turns = normalizeHistory([...history.slice(-12), { role: "user", content: message }]);
-  const text = await callModel(system, turns, 500);
+  const answer = await askJson(system, turns, 1500, replySchema);
+  // Nothing said in a crisis turns into an automatic follow-up.
+  const crisis = CRISIS.test(message);
+  if (answer?.reply) {
+    return { text: stripMarkdown(answer.reply), provider: coachProvider(), remember: crisis ? [] : answer.remember, better: answer.better };
+  }
+  const remember = builtinMemories(message);
+  const text = builtinReply(ctx, message, mode) + (remember.length > 0 ? "\n\nI'll remember what you told me and check back on it tomorrow." : "");
+  return { text, provider: "builtin", remember, better: [] };
+}
+
+const STRUGGLE =
+  /\b(anxious|anxiety|depress\w*|stressed|overwhelmed|lonely|burn(?:ed|t)? out|burnout|panic\w*|insomnia|injur\w*|addict\w*|migraines?|headaches?|bad habit|(?:my|both) [\w ]{2,20} (?:hurts?|aches?|is sore|is killing me)|can'?t (?:stop|sleep|focus)|keep (?:smoking|drinking|vaping|scrolling|snoozing|procrastinating|overeating|binge\w*|staying up))\b/i;
+
+/** Picks out the sentence worth checking back on, in the user's own words. */
+export function builtinMemories(message: string): NewMemory[] {
+  const sentence = message.split(/(?<=[.!?])\s+|\n+/).find((s) => STRUGGLE.test(s));
+  return sentence && !CRISIS.test(message) ? [{ kind: "struggle", text: sentence.trim().slice(0, 200) }] : [];
+}
+
+export interface DayStats {
+  done: string[];
+  open: string[];
+  moved: number;
+  struggles: string[];
+}
+
+/** An honest look at one day, on request or every evening. */
+export async function coachFeedback(ctx: CoachContext, stats: DayStats): Promise<{ text: string; provider: CoachProvider }> {
+  const system = `${SYSTEM_PROMPT}\n\nContext:\n${describeContext(ctx)}`;
+  const text = await askModel(
+    system,
+    [
+      {
+        role: "user",
+        content: `Give me honest feedback on how I'm doing today. In under 130 words: what went well, what slipped (name it), a pattern or habit you notice if the context really shows one, how much of my money is still mine to win back if I have a deposit, and one thing to do differently tomorrow. If you remember a struggle, ask me about one of them at the end.
+Finished today: ${stats.done.join("; ") || "nothing yet"}. Still open: ${stats.open.join("; ") || "nothing"}. Moved because it wasn't done in time: ${stats.moved}.`,
+      },
+    ],
+    1200,
+  );
   if (text) return { text: stripMarkdown(text), provider: coachProvider() };
-  return { text: builtinReply(ctx, message, mode), provider: "builtin" };
+  return { text: builtinFeedback(ctx, stats), provider: "builtin" };
+}
+
+export function builtinFeedback(ctx: CoachContext, stats: DayStats): string {
+  const total = stats.done.length + stats.open.length;
+  const mine = liveBets(ctx).reduce((sum, c) => sum + c.atStakeCents, 0);
+  const lines = [
+    total === 0
+      ? `Nothing was on your list today, ${firstName(ctx.userName)}. A day without a plan gets decided by everyone else.`
+      : stats.open.length === 0
+        ? `Clean sheet, ${firstName(ctx.userName)}: ${stats.done.length} of ${total} done.`
+        : `${stats.done.length} of ${total} done today, ${firstName(ctx.userName)}.`,
+  ];
+  if (stats.done.length > 0) lines.push(`- Went well: ${stats.done.slice(0, 3).join(", ")}.`);
+  if (stats.open.length > 0) lines.push(`- Slipped: ${stats.open.slice(0, 3).join(", ")}. Put the first one at the start of tomorrow.`);
+  if (stats.moved > 1) lines.push(`- ${stats.moved} things ran past their time. Give them longer boxes or plan fewer.`);
+  if (mine > 0) lines.push(`${formatMoney(mine)} is still yours to win back.`);
+  lines.push(stats.struggles[0] ? `You told me: "${stats.struggles[0]}" How was that today?` : "What got in your way most today?");
+  return lines.join("\n");
 }
 
 const CRISIS = /suicid|kill myself|self[- ]?harm|end it all|want to die|hurt myself/i;
 
+/** What to say when someone may be in danger, or null. Checked in code, so it never depends on an AI. */
+export function crisisReply(message: string, userName: string): string | null {
+  if (!CRISIS.test(message)) return null;
+  return `${firstName(userName)}, I'm really glad you told me. Your safety matters far more than any goal. Please reach out to someone right now: in the US you can call or text 988, anywhere else contact your local emergency number. If you can, tell someone close to you how you're feeling. The goal can wait.`;
+}
+
 export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | "checkin"): string {
   const m = message.toLowerCase();
   const name = firstName(ctx.userName);
-  if (CRISIS.test(m)) {
-    return `${name}, I'm really glad you told me. Your safety matters far more than any goal. Please reach out to someone right now: in the US you can call or text 988, anywhere else contact your local emergency number. If you can, tell someone close to you how you're feeling. The goal can wait.`;
-  }
+  const crisis = crisisReply(message, ctx.userName);
+  if (crisis) return crisis;
   const live = liveBets(ctx);
   if (live.length === 0) {
-    return `No active goal yet, ${name}. Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and deposit an amount you'd hate to lose. Tap "New goal" and I'll help you build the plan.`;
+    return `No active goal yet, ${name}. Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and deposit an amount you'd hate to lose but can afford. Tap "New goal" and I'll help you build the plan.`;
   }
   const focus = [...live].sort((a, b) => (a.nextDeadline?.dueAt ?? "~").localeCompare(b.nextDeadline?.dueAt ?? "~"))[0];
   const open = live.flatMap((c) => openTasks(c).map((t) => ({ c, t })));
@@ -260,7 +294,7 @@ const planSchema = z.object({
 export interface PlanSuggestion {
   tasks: { title: string; dueMinutes: number }[];
   tip: string;
-  provider: "openai" | "anthropic" | "builtin";
+  provider: CoachProvider;
 }
 
 export async function suggestPlan(input: { goal: string; why: string; category: string }): Promise<PlanSuggestion> {
@@ -269,7 +303,7 @@ Return ONLY JSON like {"tasks":[{"title":"Run 3 km","time":"07:30"}],"tip":"One 
 Rules: 1 to 3 tasks. Each task is one concrete, checkable daily action (max 6 words) with a realistic deadline time in 24h HH:MM.
 Make tasks hard enough to matter but doable every single day. The tip is one sentence on how to make it stick.`;
   const user = `Goal: ${input.goal}\nWhy: ${input.why || "not given"}\nCategory: ${input.category}`;
-  const text = await callModel(system, [{ role: "user", content: user }], 400);
+  const text = await askModel(system, [{ role: "user", content: user }], 1000);
   if (text) {
     try {
       const parsed = planSchema.parse(JSON.parse(text.replace(/^```(?:json)?|```$/gm, "").trim()));

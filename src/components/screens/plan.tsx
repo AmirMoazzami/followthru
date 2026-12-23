@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { BellRing, CalendarClock, Check, ChevronDown, Loader2, Lock, Plus, RefreshCw, Shuffle, Sunrise, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +9,7 @@ import { cn } from "cn";
 import { PageHeader, SectionTitle } from "@/components/app/bits";
 import { DayCounter } from "@/components/app/day-counter";
 import { Journal } from "@/components/app/journal";
+import { Notes } from "@/components/app/notes";
 import { TaskStatusIcon } from "@/components/app/status";
 import { completeTodo, postponeTodo, skipCurrentReminder } from "@/components/app/todo-reminders";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -177,7 +179,7 @@ function AddTodo({ today, onAdded }: { today: string; onAdded: () => Promise<unk
           </div>
           {picked.startMinutes !== null && (
             <div className="col-span-2 flex items-center justify-between gap-3">
-              <Label htmlFor="todo-fixed">Keep this exact time when replanning</Label>
+              <Label htmlFor="todo-fixed">It&apos;s an appointment. Never move it</Label>
               <Switch id="todo-fixed" checked={fixed} onCheckedChange={setFixed} />
             </div>
           )}
@@ -222,8 +224,8 @@ function TodoRow({ todo, timezone, now, onMove }: { todo: TodoView; timezone: st
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           <span className={cn("size-2 rounded-full", priority.dot)} aria-hidden="true" />
           <span>{priority.label}</span>
-          <span>· {overdue ? `was ${whenLabel(todo.scheduledAt, timezone, now)}` : clockLabel(start, timezone)}</span>
-          <span>· {durationLabel(todo.durationMinutes)}</span>
+          <span>· {overdue ? `was ${whenLabel(todo.scheduledAt, timezone, now)}` : `${clockLabel(start, timezone)} – ${clockLabel(start + todo.durationMinutes * 60_000, timezone)}`}</span>
+          {overdue && <span>· {durationLabel(todo.durationMinutes)}</span>}
           {todo.fixed && <Lock className="size-3" aria-label="Fixed time" />}
           {todo.postponedCount > 0 && <span>· moved {plural(todo.postponedCount, "time")}</span>}
         </p>
@@ -448,15 +450,19 @@ function Todos() {
   );
 }
 
+const TABS = ["todos", "journal", "notes"];
+
 export function PlanScreen() {
+  const wanted = useSearchParams().get("tab") ?? "";
   return (
     <div className="space-y-5">
       <PageHeader title="Plan" subtitle="What you need to do, and room to move it." />
       <DayCounter />
-      <Tabs defaultValue="todos" className="gap-5">
+      <Tabs key={wanted} defaultValue={TABS.includes(wanted) ? wanted : "todos"} className="gap-5">
         <TabsList className="h-11! w-full">
           <TabsTrigger value="todos">To-dos</TabsTrigger>
           <TabsTrigger value="journal">Journal</TabsTrigger>
+          <TabsTrigger value="notes">Notes</TabsTrigger>
         </TabsList>
         {/* Both stay mounted so a half-written entry or to-do survives switching tabs. */}
         <TabsContent value="todos" forceMount className="data-[state=inactive]:hidden">
@@ -464,6 +470,9 @@ export function PlanScreen() {
         </TabsContent>
         <TabsContent value="journal" forceMount className="data-[state=inactive]:hidden">
           <Journal />
+        </TabsContent>
+        <TabsContent value="notes" forceMount className="data-[state=inactive]:hidden">
+          <Notes />
         </TabsContent>
       </Tabs>
     </div>

@@ -152,6 +152,22 @@ public struct APIClient: Sendable {
         try await send("POST", "api/watch/quick-bet", body: request)
     }
 
+    public func day() async throws -> WatchDay {
+        try await send("GET", "api/watch/day")
+    }
+
+    public func startDay() async throws -> WatchDay {
+        try await send("POST", "api/watch/day/start")
+    }
+
+    public func answerTodo(id: String, answer: DayAnswer) async throws -> WatchDay {
+        try await send("POST", "api/watch/day/answer", body: DayAnswerRequest(todoId: id, answer: answer))
+    }
+
+    public func talk(_ text: String) async throws -> WatchDay {
+        try await send("POST", "api/watch/day/talk", body: DayTalkRequest(text: text))
+    }
+
     public func unpair() async throws {
         let request = try makeRequest("POST", "api/watch/unpair", body: Data("{}".utf8), authorized: true)
         _ = try await perform(request)

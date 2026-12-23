@@ -3,15 +3,20 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
+import { toast } from "sonner";
+import { mutate } from "swr";
 import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus } from "lucide-react";
 import { cn } from "cn";
+import { answerTodo, beginDay } from "@/components/app/day-card";
+import { TalkButton } from "@/components/app/talk";
 import { useTodoReminders } from "@/components/app/todo-reminders";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Logo } from "@/components/brand";
-import { ApiError, api } from "@/lib/client/api";
-import { useChallenges, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
-import { bootstrapNativeShell, isNative, localTimezone, registerPush, scheduleAlarms } from "@/lib/client/native";
+import { ApiError, api, errorMessage } from "@/lib/client/api";
+import { useChallenges, useDay, useMe, useNotifications, useTodos } from "@/lib/client/hooks";
+import { bootstrapNativeShell, isNative, listenToPhone, localTimezone, openMusic, registerPush, scheduleAlarms } from "@/lib/client/native";
+import type { TodoView } from "@/lib/types";
 
 const NAV = [
   { href: "/today", label: "Today", icon: Home },
@@ -36,6 +41,7 @@ function useNativeIntegration(signedIn: boolean) {
   const router = useRouter();
   const { data } = useChallenges();
   const { data: plan } = useTodos();
+  const { data: day } = useDay();
   const booted = useRef(false);
 
   useEffect(() => {
@@ -48,9 +54,71 @@ function useNativeIntegration(signedIn: boolean) {
   const live = data?.live;
   const todos = plan?.todos;
   useEffect(() => {
-    if (live && isNative()) void scheduleAlarms(live, todos ?? []);
-  }, [live, todos]);
+    if (live && todos && day && isNative()) void scheduleAlarms({ challenges: live, todos, day });
+  }, [live, todos, day]);
   useTodoReminders(todos);
+
+  const music = useRef("");
+  useEffect(() => {
+    music.current = day?.settings.wakeMusicUrl ?? "";
+  }, [day]);
+  useEffect(() => {
+    if (!signedIn) return;
+    return listenToPhone({
+      onOpen: (path) => router.push(path),
+      onWake: () => {
+        router.push("/today");
+        void beginDay().then(() => {
+          if (music.current) openMusic(music.current);
+        });
+      },
+      onAnswer: (id, answer) => {
+        router.push("/today");
+        void answerTodo({ id }, answer);
+      },
+      onCalendar: (code, state) => {
+        api("/api/connect/google/finish", { body: { code, state } })
+          .then(() => toast.success("Google Calendar connected"))
+          .catch((error: unknown) => toast.error(errorMessage(error)))
+          .finally(() => void mutate("/api/connect/google"));
+      },
+    });
+  }, [signedIn, router]);
+}
+
+const CHECK_EVERY_MS = 60_000;
+
+/** While the app is open it asks the server once a minute whether the day still holds up. */
+function useDayCheck(signedIn: boolean) {
+  useEffect(() => {
+    if (!signedIn) return;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await api<{ rebuilt: { missed: string[]; next: TodoView | null } | null; checkedIn: boolean; feedback: boolean; calendar: boolean }>(
+          "/api/day/check",
+          { method: "POST" },
+        );
+        if (res.rebuilt) {
+          toast("I rebuilt your day", {
+            description: `${res.rebuilt.missed.length === 1 ? `"${res.rebuilt.missed[0]}" wasn't` : `${res.rebuilt.missed.length} to-dos weren't`} marked done.${res.rebuilt.next ? ` Next: ${res.rebuilt.next.title}.` : ""}`,
+          });
+        }
+        if (res.rebuilt || res.calendar) void mutate("/api/todos");
+        if (res.checkedIn || res.feedback) void mutate("/api/coach");
+        if (res.rebuilt || res.checkedIn || res.feedback) void mutate("/api/notifications");
+      } catch {
+        // offline or busy: the next minute tries again
+      }
+    };
+    void check();
+    const timer = setInterval(check, CHECK_EVERY_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [signedIn]);
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -60,6 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: inbox } = useNotifications();
   const signedIn = Boolean(data?.user);
   useNativeIntegration(signedIn);
+  useDayCheck(signedIn);
 
   useEffect(() => {
     if (!data && error instanceof ApiError && error.status === 401) router.replace("/");
@@ -81,6 +150,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Logo size="sm" />
             </Link>
             <div className="flex items-center gap-1">
+              {signedIn && <TalkButton />}
               <Link
                 href="/inbox"
                 className="relative inline-flex size-10 items-center justify-center rounded-full hover:bg-muted"

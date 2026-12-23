@@ -103,16 +103,28 @@ private fun SignedIn(viewModel: FollowThruViewModel, userName: String?) {
     }
 
     val today by viewModel.today.collectAsStateWithLifecycle()
-    LaunchedEffect(today) {
+    val day by viewModel.day.collectAsStateWithLifecycle()
+    LaunchedEffect(today, day) {
         val loaded = today as? TodayUiState.Loaded ?: return@LaunchedEffect
-        DeadlineAlarms.schedule(context, loaded.today)
+        DeadlineAlarms.schedule(context, loaded.today, day)
     }
 
     val navController = rememberSwipeDismissableNavController()
     SwipeDismissableNavHost(navController = navController, startDestination = "today") {
         composable("today") {
+            val talk = rememberTalkLauncher { said ->
+                viewModel.talk(said)
+                navController.navigate("day-result")
+            }
             TodayScreen(
                 state = today,
+                day = day,
+                onStartDay = {
+                    viewModel.startDay()
+                    navController.navigate("day-result")
+                },
+                onTodoClick = { todo -> navController.navigate("todo/${Uri.encode(todo.id)}") },
+                onTalk = talk,
                 onRetry = { viewModel.refreshToday(force = true) },
                 onTaskClick = { challenge, task ->
                     val route = if (task.kind == TaskKind.COACH) "coach" else "checkin"
@@ -124,6 +136,30 @@ private fun SignedIn(viewModel: FollowThruViewModel, userName: String?) {
                 },
                 onSettings = { navController.navigate("settings") },
                 onDeadlinePassed = { viewModel.refreshToday(force = true) },
+            )
+        }
+        composable(
+            route = "todo/{todoId}",
+            arguments = listOf(navArgument("todoId") { type = NavType.StringType }),
+        ) { entry ->
+            val todoId = Uri.decode(entry.arguments?.getString("todoId").orEmpty())
+            TodoScreen(
+                todo = day?.todos?.firstOrNull { it.id == todoId },
+                onAnswer = { answer ->
+                    viewModel.answerTodo(todoId, answer)
+                    navController.navigate("day-result") { popUpTo("today") }
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable("day-result") {
+            DayResultScreen(
+                result = viewModel.dayAction.collectAsStateWithLifecycle().value,
+                onRetry = viewModel::retryDayAction,
+                onDone = {
+                    navController.popBackStack()
+                    viewModel.resetDayAction()
+                },
             )
         }
         composable(

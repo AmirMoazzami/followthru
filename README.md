@@ -2,7 +2,7 @@
 
 Deposit money on a goal, check in on the tasks you promised, and get the deposit back when you follow through. Quit or fail and the remainder is owed to a charity you choose (American Cancer Society by default). FollowThru keeps 30%. A missed deadline forfeits a slice of the deposit immediately, so the cost of slipping shows up before the day is over.
 
-The phone app is this web app. iOS and Android are a Capacitor shell around the same deployed site. Apple Watch and Wear OS are native apps that share `docs/watch-api.md`. A browser preview of the wrist layout is at `/watch`.
+The phone app is this web app. iOS and Android are a Capacitor shell around the same deployed site. Apple Watch and Wear OS are native apps that share `docs/watch-api.md` and `docs/watch-day-api.md`. A browser preview of the wrist layout is at `/watch`.
 
 ## Run it
 
@@ -32,18 +32,41 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
 - Demo goals can jump the clock from the goal screen. Real goals cannot.
 
-## Plan and journal
+## Plan, journal and memory
 
-`/plan` holds personal to-dos and a journal. No money is attached to either.
+`/plan` holds to-dos, a journal and notes. No money is attached to any of them.
 
-- Type a to-do the way you'd say it: "Call mom tomorrow at 3pm for 20 min urgent". Without a time, the planner books the next free gap between 8 AM and 10 PM.
-- **Can't now** moves it to the next free time today, or to tomorrow. On a full day, a higher priority to-do takes the place of lower priority ones, which move to their next free gap.
-- **Replan my day** lays out what is left by priority. Short items fill the gaps and the rest rolls to the next day with room.
-- Goal deadlines never move. The 30 minutes before each one stay free. To-dos marked as an exact time never move by themselves.
-- The day counter shows what is done and left today, goal tasks included, and counts down to the next one.
-- Reminders come from `/api/cron/tick` (inbox and push), on-device alarms in the phone apps, and in the page while it is open.
+- **Talk or type.** The button in the header takes anything: "move the gym to 6pm", "I finished the report", "remember the garage code is 4412". Every change it makes can be undone for 15 minutes.
+- **Evening.** Tell the journal how the day went and what tomorrow needs. **Save and plan tomorrow** saves the entry, then gives every task a time box, most important first.
+- **Start my day**, on the phone or the watch, lays out today from that moment, with whatever was left over.
+- **Did you do it?** is asked when a box ends: done, 15 more minutes, or not now. With no answer for 15 minutes the rest of the day is rebuilt by priority. A time the user picked holds until it passes. Appointments and goal deadlines never move.
+- **Notes** shows everything the app remembers. Struggles (a sore back, bad sleep, a habit) are checked on after 1, 2, 3 and then every 7 days until marked better.
+- The planner works between waking up and winding down, set under Settings → Your day (8 AM to 10 PM at first).
 
-Scheduling rules are in `src/lib/planner.ts`. The coach does not read the journal.
+Scheduling rules are in `src/lib/planner.ts`, the day in `src/lib/server/todos.ts` and `day.ts`, and talking in `src/lib/server/talk.ts`. Without AI, `src/lib/talk.ts` still understands plain requests.
+
+The coach sees goals, today's to-dos, the last three days of journal entries and the notes. With an AI provider on, that text is sent to it. It gives feedback every evening and on request. It is not a therapist: it doesn't diagnose, and crisis language always gets the 988 answer.
+
+### Voice and AI on AWS
+
+Set `AWS_AI_REGION=us-west-2` to turn on talking (Amazon Transcribe) and Claude (Amazon Bedrock) with the server's own IAM role. No API keys. The role needs `transcribe:StartStreamTranscription` and `bedrock:InvokeModel`. Audio is transcribed and dropped, never stored.
+
+### Google Calendar
+
+Two-way sync with a calendar named FollowThru that the app creates. Moving or deleting an event in Google changes the to-do. Meetings on the main calendar block time: the app sees when the user is busy, not what it is about.
+
+1. In a Google Cloud project for FollowThru (not AdVizion's Ads client), turn on the Google Calendar API and create a **web** OAuth client.
+2. Add the redirect address `https://your-followthru-host/api/connect/google/callback`.
+3. On the consent screen add the scopes `calendar.app.created` and `calendar.freebusy`.
+4. Set `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET` and `CONNECTIONS_KEY` (a long random string that encrypts the stored tokens; changing it disconnects everyone).
+
+While the Google project is in testing mode, Google ends each connection after 7 days.
+
+### Waking up, music and Do Not Disturb
+
+The alarm is FollowThru's own sound and repeats for 10 minutes until the day is started. Starting the day opens the user's playlist link in Spotify, Apple Music or YouTube. Spotify's developer policy doesn't allow alarms built on its API, so the app only opens a link.
+
+On Android the alarm rings on silent, and Do Not Disturb follows the time boxes once the user allows it (`PhoneQuiet.java`). iPhone apps can't turn on a Focus, and an iPhone in silent mode silences the alarm.
 
 ## What this shares with AdVision, and what it does not
 
@@ -74,6 +97,10 @@ Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET
 | `STRIPE_CATEGORY` | Stripe metadata category. Default `followthru` |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Coach. Default model `gpt-5-mini` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Coach if OpenAI is unset |
+| `AWS_AI_REGION` | Voice and Claude through AWS. Used before OpenAI and Anthropic keys |
+| `AWS_AI_MODEL` | Bedrock model. Default `global.anthropic.claude-opus-4-6-v1` |
+| `GOOGLE_CALENDAR_CLIENT_ID` / `GOOGLE_CALENDAR_CLIENT_SECRET` | FollowThru's own web OAuth client for calendars |
+| `CONNECTIONS_KEY` | Encrypts stored calendar tokens. Long random string |
 | `CRON_SECRET` | `Authorization: Bearer` for `GET` or `POST /api/cron/tick` |
 | `ADMIN_EMAILS` | Comma-separated account emails allowed on `/admin` |
 | `APNS_KEY_P8` | APNs auth key (`.p8` contents) |
@@ -85,7 +112,7 @@ Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET
 
 Without an AI key the coach is a built-in one that still knows the user's goals, deadlines, and money. Crisis language gets a 988 response and the coach stops.
 
-Call `/api/cron/tick` about once a minute with `Authorization: Bearer $CRON_SECRET`. It applies penalties and strikes, sends due reminders, retries refunds, and drops expired pairing codes.
+Call `/api/cron/tick` about once a minute with `Authorization: Bearer $CRON_SECRET`. It applies penalties and strikes, sends due reminders, rebuilds missed days, runs the coach's check-ins and evening feedback, syncs calendars, retries refunds, and drops expired pairing codes.
 
 ## AWS (sign-in and database)
 
@@ -126,7 +153,7 @@ There is no Firebase. Alarms for the next 7 days are scheduled on the device eac
 
 - Wear OS: `watch/wear-os/README.md`
 - Apple Watch: `watch/apple/README.md` (Xcode on a Mac; the shared client in `watch/apple/Core` has unit tests)
-- API: `docs/watch-api.md`
+- API: `docs/watch-api.md` (goals), `docs/watch-day-api.md` (the day)
 - Pair from the phone: Settings → Connect a watch, enter the 6-digit code. The watch gets a token once and never sees the Google password.
 
 ## Admin

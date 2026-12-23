@@ -264,3 +264,42 @@ data class ErrorBody(
     val error: String? = null,
     val status: String? = null,
 )
+
+// ---------------------------------------------------------------------------------------------
+// /api/watch/day (docs/watch-day-api.md)
+// ---------------------------------------------------------------------------------------------
+
+@Serializable
+data class WatchDay(
+    val serverTime: String = "",
+    val started: Boolean = true,
+    /** What just changed, in words. Empty on a plain refresh. */
+    val message: String = "",
+    /** The next wake-up alarm, or null when it is off. */
+    val wakeAt: String? = null,
+    val todos: List<WatchTodo> = emptyList(),
+    val doneCount: Int = 0,
+)
+
+@Serializable
+data class WatchTodo(
+    val id: String,
+    val title: String,
+    val startAt: String = "",
+    val endAt: String = "",
+    val timeLabel: String = "",
+    val priority: Int = 2,
+)
+
+@Serializable
+enum class DayAnswer {
+    @SerialName("done") DONE,
+    @SerialName("more") MORE,
+    @SerialName("later") LATER,
+}
+
+@Serializable
+data class DayAnswerRequest(val todoId: String, val answer: DayAnswer)
+
+@Serializable
+data class DayTalkRequest(val text: String)

@@ -145,6 +145,26 @@ Resources:
               - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: [!Ref DatabaseUrl, !Ref ClientSecret] }
               - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt Logs.Arn }
 
+  # For the web server's task, once the site is hosted: speech to text and Claude, nothing else.
+  AppTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: ecs-tasks.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: followthru-app
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: transcribe:StartStreamTranscription, Resource: "*" }
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource:
+                  - arn:aws:bedrock:*::foundation-model/anthropic.*
+                  - !Sub arn:aws:bedrock:*:${AWS::AccountId}:inference-profile/*anthropic.*
+
   MigrateTask:
     Type: AWS::ECS::TaskDefinition
     Properties:
@@ -168,4 +188,5 @@ Outputs:
   UserPoolClientId: { Value: !Ref UserPoolClient }
   DatabaseHost: { Value: !GetAtt Database.Endpoint.Address }
   AppSecurityGroupId: { Value: !Ref AppSecurityGroup }
+  AppTaskRoleArn: { Value: !GetAtt AppTaskRole.Arn }
   Subnets: { Value: !Join [",", !Ref SubnetIds] }
