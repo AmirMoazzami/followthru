@@ -63,7 +63,7 @@ export const quickBetSchema = z.object({
   stakeCents: z
     .number()
     .int()
-    .refine((v) => WATCH_STAKES_CENTS.includes(v), "Unsupported stake"),
+    .refine((v) => WATCH_STAKES_CENTS.includes(v), "Unsupported deposit"),
   charityId,
   startTomorrow: z.boolean().default(true),
 });

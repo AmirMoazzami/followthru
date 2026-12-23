@@ -73,11 +73,11 @@ final class FormattingTests: XCTestCase {
     func testConfirmationCopyMatchesContract() {
         XCTAssertEqual(
             BetCopy.confirmation(stakeCents: 5000, days: 14, charityName: "American Cancer Society", platformFeePercent: 30),
-            "Stake $50 for 14 days. Quit or fail and it goes to American Cancer Society (70%) and FollowThru (30%)."
+            "Deposit $50 for 14 days. Quit or fail and it goes to American Cancer Society (70%) and FollowThru (30%)."
         )
         XCTAssertEqual(
             BetCopy.confirmation(stakeCents: 2550, days: 1, charityName: "Red Cross", platformFeePercent: 25),
-            "Stake $25.50 for 1 day. Quit or fail and it goes to Red Cross (75%) and FollowThru (25%)."
+            "Deposit $25.50 for 1 day. Quit or fail and it goes to Red Cross (75%) and FollowThru (25%)."
         )
         XCTAssertEqual(BetCopy.days(1), "1 day")
         XCTAssertEqual(BetCopy.days(14), "14 days")

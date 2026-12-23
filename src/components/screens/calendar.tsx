@@ -76,7 +76,7 @@ export function CalendarScreen() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Calendar" subtitle="Every deadline, across every bet." />
+      <PageHeader title="Calendar" subtitle="Every deadline, across every goal." />
 
       {isLoading && <Skeleton className="h-80 w-full rounded-2xl" />}
       {error && !data && (
@@ -141,7 +141,7 @@ export function CalendarScreen() {
               {new Date(`${selected}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}
             </SectionTitle>
             {selectedEntries.length === 0 ? (
-              <p className="rounded-2xl bg-muted/40 p-4 text-sm text-muted-foreground">Nothing scheduled. A rest day, or no bet covering it.</p>
+              <p className="rounded-2xl bg-muted/40 p-4 text-sm text-muted-foreground">Nothing scheduled. A rest day, or no goal covering it.</p>
             ) : (
               <ul className="space-y-2">
                 {selectedEntries.flatMap(({ challenge, day }) =>
@@ -149,7 +149,7 @@ export function CalendarScreen() {
                     ? []
                     : day.tasks.map((task) => (
                         <li key={`${challenge.id}-${task.taskId}`}>
-                          <Link href={`/bets/${challenge.id}`} className="flex items-center gap-3 rounded-xl bg-card px-3 py-2.5 ring-1 ring-border">
+                          <Link href={`/goals/${challenge.id}`} className="flex items-center gap-3 rounded-xl bg-card px-3 py-2.5 ring-1 ring-border">
                             <TaskStatusIcon status={task.status} />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-sm font-medium">{task.title}</span>
@@ -172,7 +172,7 @@ export function CalendarScreen() {
               <ul className="space-y-2">
                 {upcoming.map(({ challenge, deadline }) => (
                   <li key={challenge.id}>
-                    <Link href={`/bets/${challenge.id}`} className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2.5 ring-1 ring-border">
+                    <Link href={`/goals/${challenge.id}`} className="flex items-center justify-between gap-3 rounded-xl bg-card px-3 py-2.5 ring-1 ring-border">
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium">{deadline.title}</span>
                         <span className="block truncate text-xs text-muted-foreground">{challenge.title}</span>

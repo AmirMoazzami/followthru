@@ -28,7 +28,7 @@ async function sendDueReminders(challengeId: string, now: Date): Promise<number>
     if (inserted.length === 0) continue;
     await sendPushToUser(bundle.challenge.userId, {
       title: task.kind === "coach" ? "Coach check-in due soon" : `${task.title}: due ${task.dueLabel}`,
-      body: `${formatMoney(view.atStakeCents)} on the line. Check in on time.`,
+      body: `${formatMoney(view.atStakeCents)} of your deposit is at risk. Check in on time.`,
       data: { kind: "reminder", challengeId: view.id },
     });
     sent += 1;

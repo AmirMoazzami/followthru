@@ -7,7 +7,7 @@ test.use({ timezoneId: `Etc/GMT${shift >= 0 ? "-" : "+"}${Math.abs(shift)}` });
 test("plan the day, move what doesn't fit, finish the rest and write it down", async ({ page }) => {
   await page.goto("/");
   await page.getByTestId("demo-sign-in").click();
-  await expect(page.getByRole("heading", { name: "No bet running." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No active goal." })).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
 
   // Next keeps the previous screen mounted but hidden, so look at the visible one.
@@ -60,7 +60,7 @@ test("reminds before a to-do starts and moves it from the reminder", async ({ pa
   await page.clock.install({ time: new Date() });
   await page.goto("/");
   await page.getByTestId("demo-sign-in").click();
-  await expect(page.getByRole("heading", { name: "No bet running." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No active goal." })).toBeVisible();
   await page.getByRole("link", { name: "Plan", exact: true }).click();
   await page.getByLabel("What do you need to do?").fill("Call the bank at 2pm");
   await page.getByRole("button", { name: "Add", exact: true }).click();

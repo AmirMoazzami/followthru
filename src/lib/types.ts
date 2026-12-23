@@ -8,7 +8,7 @@ export interface UserView {
   name: string;
   email: string;
   avatarUrl: string | null;
-  provider: "google" | "demo";
+  provider: "email" | "google" | "demo";
   timezone: string;
   paymentsLive: boolean;
   hasSavedCard: boolean;
@@ -162,6 +162,7 @@ export interface PublicConfig {
   googleIosClientId: string | null;
   stripePublishableKey: string | null;
   paymentsLive: boolean;
+  emailLoginEnabled: boolean;
   demoLoginEnabled: boolean;
   coachProvider: "openai" | "anthropic" | "builtin";
   platformFeePercent: number;

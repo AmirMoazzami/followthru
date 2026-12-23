@@ -44,7 +44,7 @@ interface DraftTask {
 }
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-const STEP_LABELS = ["Goal", "Tasks", "Rules", "Stake", "Review"];
+const STEP_LABELS = ["Goal", "Tasks", "Rules", "Deposit", "Review"];
 
 function Chip({
   selected,
@@ -141,7 +141,7 @@ export function NewBetWizard() {
     if (step === 0 && title.trim().length < 3) return toast.error("Give your goal at least a few words.");
     if (step === 1 && !validTasks) return toast.error("Every task needs a name and at least one day.");
     if (step === 3 && (stakeCents < MIN_STAKE_CENTS || stakeCents > MAX_STAKE_CENTS)) {
-      return toast.error(`Stake between ${formatMoney(MIN_STAKE_CENTS)} and ${formatMoney(MAX_STAKE_CENTS)}.`);
+      return toast.error(`Deposit between ${formatMoney(MIN_STAKE_CENTS)} and ${formatMoney(MAX_STAKE_CENTS)}.`);
     }
     setStep((s) => Math.min(s + 1, 4));
   };
@@ -181,7 +181,7 @@ export function NewBetWizard() {
       ["Goal", title || "—"],
       ["Length", plural(days, "day")],
       ["Starts", startOption === "today" ? "Today" : "Tomorrow"],
-      ["Stake", formatMoney(stakeCents)],
+      ["Deposit", formatMoney(stakeCents)],
       ["Late penalty", latePenalty === 0 ? "Off" : `${latePenalty}% (${formatMoney(penaltyCents)}) per late task`],
       ["Lifelines", lifelines === 0 ? "None: one miss ends it" : plural(lifelines, "missed day")],
       ["If you fail or quit", `${formatMoney(stakeCents - platformCut)} to ${charity.name}, ${formatMoney(platformCut)} to FollowThru`],
@@ -191,7 +191,7 @@ export function NewBetWizard() {
 
   return (
     <div>
-      <PageHeader title="New bet" subtitle={`Step ${step + 1} of ${STEP_LABELS.length}: ${STEP_LABELS[step]}`} />
+      <PageHeader title="New goal" subtitle={`Step ${step + 1} of ${STEP_LABELS.length}: ${STEP_LABELS[step]}`} />
       <div className="mb-6 flex gap-1.5" aria-hidden="true">
         {STEP_LABELS.map((label, i) => (
           <div key={label} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-primary" : "bg-muted"}`} />
@@ -356,7 +356,7 @@ export function NewBetWizard() {
           <div className="flex items-center justify-between rounded-2xl bg-card p-4 ring-1 ring-border">
             <div>
               <p className="text-sm font-medium">Daily coach check-in</p>
-              <p className="text-xs text-muted-foreground">Part of the bet. Due {formatMinutes(coachDue)} every day.</p>
+              <p className="text-xs text-muted-foreground">Part of the goal. Due {formatMinutes(coachDue)} every day.</p>
             </div>
             <Switch checked={coachOn} onCheckedChange={setCoachOn} aria-label="Daily coach check-in" />
           </div>
@@ -424,7 +424,7 @@ export function NewBetWizard() {
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              A missed day uses one. Run out and the next miss ends the bet.
+              A missed day uses one. Run out and the next miss ends the goal.
             </p>
           </fieldset>
         </div>
@@ -433,7 +433,7 @@ export function NewBetWizard() {
       {step === 3 && (
         <div className="space-y-5">
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">Your stake</legend>
+            <legend className="mb-2 text-sm font-medium">Your deposit</legend>
             <div className="flex flex-wrap gap-2">
               {STAKE_OPTIONS_CENTS.map((cents) => (
                 <Chip key={cents} selected={stakeCents === cents && customStake === ""} onClick={() => { setStakeCents(cents); setCustomStake(""); }}>
@@ -535,7 +535,7 @@ export function NewBetWizard() {
         ) : (
           <Button size="xl" className="flex-1" disabled={!agreed || creating} onClick={create} data-testid="place-bet">
             {creating && <Loader2 className="animate-spin" />}
-            Put {formatMoney(stakeCents)} on it
+            Deposit {formatMoney(stakeCents)}
           </Button>
         )}
       </div>
@@ -546,14 +546,14 @@ export function NewBetWizard() {
         onOpenChange={(open) => {
           setPaying(open);
           if (!open && created) {
-            toast("Your bet is saved", { description: "Stake it from Today whenever you're ready." });
+            toast("Your goal is saved", { description: "Make the deposit from Today whenever you're ready." });
             router.push("/today");
           }
         }}
         onPaid={(challenge) => {
           setPaying(false);
-          toast.success("You're on the hook. Good luck.");
-          router.push(`/bets/${challenge.id}`);
+          toast.success("Deposit received. Good luck.");
+          router.push(`/goals/${challenge.id}`);
         }}
       />
     </div>

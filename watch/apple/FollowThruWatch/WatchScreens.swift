@@ -49,7 +49,7 @@ struct TodayView: View {
                 Text(banner).font(.caption2).foregroundStyle(volt)
             }
             if model.today?.challenges.isEmpty != false && model.today != nil {
-                Text("No bet running").font(.headline)
+                Text("No active goal").font(.headline)
                 Text("Put money on a goal and follow through.")
                     .font(.caption2)
                     .foregroundStyle(muted)
@@ -96,7 +96,7 @@ struct TodayView: View {
                     }
                 }
             }
-            Button("New bet") {
+            Button("New goal") {
                 model.route = .bet
                 Task { await model.loadOptions() }
             }
@@ -233,14 +233,14 @@ struct QuickBetView: View {
                         Text(BetCopy.paymentNote(for: options.paymentMode))
                             .font(.caption2)
                             .foregroundStyle(options.paymentMode == .demo ? warning : muted)
-                        Button("Place bet") { Task { await model.placeBet() } }
+                        Button("Make deposit") { Task { await model.placeBet() } }
                             .disabled(model.busy)
                     }
                 }
             }
             Button("Back") { model.route = .today }
         }
-        .navigationTitle("New bet")
+        .navigationTitle("New goal")
     }
 }
 

@@ -5,7 +5,7 @@ import { AppShell, ShellFallback } from "@/components/app/app-shell";
 export const instant = false;
 
 export default function AppLayout({ children }: { children: ReactNode }) {
-  // The shell reads the pathname, which isn't known when /bets/[id] is prerendered.
+  // The shell reads the pathname, which isn't known when /goals/[id] is prerendered.
   return (
     <Suspense fallback={<ShellFallback />}>
       <AppShell>{children}</AppShell>

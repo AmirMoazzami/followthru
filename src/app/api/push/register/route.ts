@@ -6,13 +6,13 @@ import { pushConfigured, validPushToken } from "@/lib/server/push";
 
 const schema = z.object({
   token: z.string().min(20).max(4096),
-  platform: z.enum(["ios", "android"]),
+  platform: z.literal("ios"),
 });
 
 export const POST = route(async (request) => {
   const { user } = await requireAuth(request);
   const body = await readJson(request, schema);
-  if (!validPushToken(body.platform, body.token)) throw new HttpError(400, "That doesn't look like a push token.");
+  if (!validPushToken(body.token)) throw new HttpError(400, "That doesn't look like a push token.");
   await sql(
     `insert into push_tokens (token, user_id, platform) values ($1, $2, $3)
      on conflict (token) do update set user_id = excluded.user_id, platform = excluded.platform`,

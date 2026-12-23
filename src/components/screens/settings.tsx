@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Bell, Loader2, LogOut, Smartphone, Trash2, Watch } from "lucide-react";
 import { toast } from "sonner";
@@ -16,6 +15,7 @@ import {
   nativePlatform,
   registerPush,
   remindersEnabled,
+  scheduleAlarms,
   sendTestAlarm,
   setRemindersEnabled,
   storedPushToken,
@@ -23,7 +23,6 @@ import {
 import { formatMoney } from "@/lib/format";
 
 export function SettingsScreen() {
-  const router = useRouter();
   const { data } = useMe();
   const watches = useWatches();
   const [alarms, setAlarms] = useState(remindersEnabled());
@@ -51,7 +50,9 @@ export function SettingsScreen() {
     setSigningOut(true);
     try {
       await api("/api/auth/logout", { body: { pushToken: storedPushToken() ?? undefined } });
-      router.replace("/");
+      await scheduleAlarms([], []);
+      // A full load, so nothing this account cached is left for the next one.
+      window.location.replace("/");
     } catch (error) {
       toast.error(errorMessage(error));
       setSigningOut(false);
@@ -65,7 +66,7 @@ export function SettingsScreen() {
       <PageHeader title={user.name} subtitle={user.provider === "demo" ? "Demo account · sample money only" : user.email} />
 
       <section className="grid grid-cols-2 gap-2">
-        <Stat label="Active bets" value={stats.activeBets} accent />
+        <Stat label="Active goals" value={stats.activeBets} accent />
         <Stat label="Finished" value={stats.completed} />
         <Stat label="Got back" value={formatMoney(stats.refundedCents)} />
         <Stat label="Donated" value={formatMoney(stats.donatedCents)} />
@@ -80,7 +81,7 @@ export function SettingsScreen() {
               <p className="text-xs text-muted-foreground">
                 {isNative()
                   ? "Rings on this phone before every deadline for the next 7 days."
-                  : "Rings in the iOS and Android apps. On the web, subscribe from a bet's page."}
+                  : "Rings in the iOS and Android apps. On the web, subscribe from a goal's page."}
               </p>
             </div>
             <Switch
@@ -187,7 +188,7 @@ export function SettingsScreen() {
         <SectionTitle>About the money</SectionTitle>
         <div className="space-y-2 rounded-2xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-border">
           <p>
-            Stakes {user.paymentsLive ? "are charged by Stripe and refunded to the same card" : "are sample money in this demo"} when
+            Deposits {user.paymentsLive ? "are charged by Stripe and refunded to the same card" : "are sample money in this demo"} when
             you finish. Anything you lose is split 70% to the charity you picked and 30% to FollowThru.
           </p>
           <p>You&apos;re on {nativePlatform() === "web" ? "the web" : nativePlatform() === "ios" ? "iPhone" : "Android"}.</p>

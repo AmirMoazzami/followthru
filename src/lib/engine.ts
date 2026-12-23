@@ -191,19 +191,19 @@ export function planCheckIn(
   realNow: Date = new Date(),
 ): CheckInPlan {
   if (c.status !== "active" || !c.activatedAt) {
-    return { ok: false, code: 409, error: "This bet isn't active." };
+    return { ok: false, code: 409, error: "This goal isn't active." };
   }
   const now = effectiveNow(c, realNow);
   const d = dayIndexAt(c, now);
-  if (d < 0) return { ok: false, code: 409, error: "Your bet starts tomorrow. Check-ins open on day 1." };
-  if (d >= c.days) return { ok: false, code: 409, error: "This bet has ended." };
+  if (d < 0) return { ok: false, code: 409, error: "Your goal starts tomorrow. Check-ins open on day 1." };
+  if (d >= c.days) return { ok: false, code: 409, error: "This goal has ended." };
   const date = dateForDay(c, d);
   if (!taskAppliesOn(task, date, c.timezone)) {
     return { ok: false, code: 409, error: "This task isn't scheduled for today." };
   }
   const deadline = deadlineFor(c, task, date);
   if (deadline <= DateTime.fromISO(c.activatedAt)) {
-    return { ok: false, code: 409, error: "You're excused today: this deadline passed before your bet started." };
+    return { ok: false, code: 409, error: "You're excused today: this deadline passed before your goal started." };
   }
   const row = indexRows(taskDays).get(rowKey(task.id, date));
   if (row?.status === "done" || row?.status === "late") {

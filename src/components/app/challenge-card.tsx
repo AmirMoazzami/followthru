@@ -37,22 +37,22 @@ export function ChallengeCard({ challenge: c, onChanged }: { challenge: Challeng
           )}
         </div>
         <CardTitle className="text-xl font-semibold leading-tight">
-          <Link href={`/bets/${c.id}`} className="hover:underline">
+          <Link href={`/goals/${c.id}`} className="hover:underline">
             {c.title}
           </Link>
         </CardTitle>
         <CardAction>
-          <Button asChild variant="ghost" size="icon" aria-label="Bet details">
-            <Link href={`/bets/${c.id}`}>
+          <Button asChild variant="ghost" size="icon" aria-label="Goal details">
+            <Link href={`/goals/${c.id}`}>
               <ChevronRight />
             </Link>
           </Button>
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
-        <Progress value={progress} className="h-1.5" aria-label="Bet progress" />
+        <Progress value={progress} className="h-1.5" aria-label="Goal progress" />
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="At stake" value={formatMoney(c.atStakeCents)} accent />
+          <Stat label="Deposit left" value={formatMoney(c.atStakeCents)} accent />
           <Stat
             label="Streak"
             value={
@@ -107,7 +107,7 @@ export function PendingCard({ challenge: c, onChanged }: { challenge: ChallengeV
     setDiscarding(true);
     try {
       await api(`/api/challenges/${c.id}/quit`, { body: {} });
-      toast("Draft bet discarded");
+      toast("Draft goal discarded");
       onChanged();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -118,18 +118,18 @@ export function PendingCard({ challenge: c, onChanged }: { challenge: ChallengeV
   return (
     <Card className="gap-3 border-warning/30 bg-warning/5 ring-warning/20" data-testid="pending-card">
       <CardHeader>
-        <p className="text-xs font-medium uppercase tracking-wide text-warning">Waiting for your stake</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-warning">Waiting for your deposit</p>
         <CardTitle className="text-lg font-semibold">{c.title}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          {formatMoney(c.stakeCents)} for {plural(c.days, "day")}. Nothing counts until your money is on the line.
+          {formatMoney(c.stakeCents)} for {plural(c.days, "day")}. Nothing counts until your deposit is in.
         </p>
         <div className="flex gap-2">
           <Button className="h-10 flex-1" onClick={() => setPaying(true)}>
-            <CreditCard /> Stake {formatMoney(c.stakeCents)}
+            <CreditCard /> Deposit {formatMoney(c.stakeCents)}
           </Button>
-          <Button variant="ghost" className="h-10" onClick={discard} disabled={discarding} aria-label="Discard draft bet">
+          <Button variant="ghost" className="h-10" onClick={discard} disabled={discarding} aria-label="Discard draft goal">
             <Trash2 />
           </Button>
         </div>
@@ -140,7 +140,7 @@ export function PendingCard({ challenge: c, onChanged }: { challenge: ChallengeV
         onOpenChange={setPaying}
         onPaid={() => {
           setPaying(false);
-          toast.success("You're on the hook. Good luck.");
+          toast.success("Deposit received. Good luck.");
           onChanged();
         }}
       />
@@ -152,7 +152,7 @@ export function ResultCard({ challenge: c }: { challenge: ChallengeView }) {
   const won = c.status === "completed";
   const donated = c.forfeitedCents - Math.round((c.forfeitedCents * PLATFORM_FEE_PERCENT) / 100);
   return (
-    <Link href={`/bets/${c.id}`} className="block">
+    <Link href={`/goals/${c.id}`} className="block">
       <div
         className={
           won

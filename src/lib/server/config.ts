@@ -11,6 +11,14 @@ export const serverConfig = {
   googleWebClientId: () => env("GOOGLE_WEB_CLIENT_ID"),
   googleIosClientId: () => env("GOOGLE_IOS_CLIENT_ID"),
   googleAndroidClientId: () => env("GOOGLE_ANDROID_CLIENT_ID"),
+  /** FollowThru's own Cognito user pool. Never AdVizion's. */
+  cognito: () => {
+    const region = env("COGNITO_REGION");
+    const userPoolId = env("COGNITO_USER_POOL_ID");
+    const clientId = env("COGNITO_CLIENT_ID");
+    const clientSecret = env("COGNITO_CLIENT_SECRET");
+    return region && userPoolId && clientId && clientSecret ? { region, userPoolId, clientId, clientSecret } : null;
+  },
   stripeSecretKey: () => env("STRIPE_SECRET_KEY"),
   stripePublishableKey: () => env("STRIPE_PUBLISHABLE_KEY"),
   stripeWebhookSecret: () => env("STRIPE_WEBHOOK_SECRET"),
@@ -52,6 +60,7 @@ export function publicConfig(): PublicConfig {
     googleIosClientId: serverConfig.googleIosClientId(),
     stripePublishableKey: stripeEnabled() ? serverConfig.stripePublishableKey() : null,
     paymentsLive: stripeEnabled() && serverConfig.stripePublishableKey() !== null,
+    emailLoginEnabled: serverConfig.cognito() !== null,
     demoLoginEnabled: serverConfig.demoLoginEnabled(),
     coachProvider: coachProvider(),
     platformFeePercent: PLATFORM_FEE_PERCENT,

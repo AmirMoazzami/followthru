@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("place a demo bet, miss a deadline, check in, ask the coach, then quit", async ({ page }) => {
+test("make a demo deposit, miss a deadline, check in, ask the coach, then quit", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Follow through." })).toBeVisible();
   await page.getByTestId("demo-sign-in").click();
 
-  await expect(page.getByRole("heading", { name: "No bet running." })).toBeVisible();
-  await page.getByRole("link", { name: "Bet on yourself" }).click();
+  await expect(page.getByRole("heading", { name: "No active goal." })).toBeVisible();
+  await page.getByRole("link", { name: "Deposit and start" }).click();
 
   await page.getByLabel("Your goal").fill("Run every morning");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -18,7 +18,7 @@ test("place a demo bet, miss a deadline, check in, ask the coach, then quit", as
 
   await page.getByRole("checkbox", { name: "I understand the terms" }).click();
   await page.getByTestId("place-bet").click();
-  await page.getByRole("button", { name: "Lock in my demo stake" }).click();
+  await page.getByRole("button", { name: "Make my demo deposit" }).click();
 
   await expect(page.getByRole("heading", { name: "Run every morning" })).toBeVisible();
   await expect(page.getByText("In progress")).toBeVisible();
@@ -41,10 +41,10 @@ test("place a demo bet, miss a deadline, check in, ask the coach, then quit", as
 
   await page.goto("/today");
   await page.getByRole("link", { name: "Run every morning" }).click();
-  await page.getByRole("button", { name: "Quit this bet" }).click();
+  await page.getByRole("button", { name: "Quit this goal" }).click();
   await page.getByRole("button", { name: "I still want to quit" }).click();
   await page.getByLabel("Type QUIT to confirm").fill("QUIT");
   await page.getByRole("button", { name: /Quit and donate/ }).click();
-  await expect(page.getByText("You quit this bet.")).toBeVisible();
+  await expect(page.getByText("You quit this goal.")).toBeVisible();
   await expect(page.getByText(/went to American Cancer Society/).first()).toBeVisible();
 });

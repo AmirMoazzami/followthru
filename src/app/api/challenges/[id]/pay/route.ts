@@ -12,7 +12,7 @@ export const POST = route(async (request, { params }: Context) => {
   const id = idParam.parse((await params).id);
   const bundle = await loadOwnedBundle(user.id, id);
   const c = bundle.challenge;
-  if (c.status !== "pending_payment") throw new HttpError(409, "This bet is already paid.");
+  if (c.status !== "pending_payment") throw new HttpError(409, "This goal is already paid.");
 
   if (c.paymentMode === "demo") {
     await activateChallenge(c.id, { status: "demo" });

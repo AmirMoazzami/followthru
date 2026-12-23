@@ -16,7 +16,7 @@ import { bootstrapNativeShell, isNative, localTimezone, registerPush, scheduleAl
 const NAV = [
   { href: "/today", label: "Today", icon: Home },
   { href: "/plan", label: "Plan", icon: ListTodo },
-  { href: "/new", label: "New bet", icon: Plus, primary: true },
+  { href: "/new", label: "New goal", icon: Plus, primary: true },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/coach", label: "Coach", icon: MessageCircle },
 ];

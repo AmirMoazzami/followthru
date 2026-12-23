@@ -54,7 +54,7 @@ fun quickBetSummary(
 ): String {
     val fee = platformFeePercent.coerceIn(0, 100)
     val dayWord = if (days == 1) "day" else "days"
-    return "Stake ${formatMoney(stakeCents, currency)} for $days $dayWord. " +
+    return "Deposit ${formatMoney(stakeCents, currency)} for $days $dayWord. " +
         "Quit or fail and it goes to $charityName (${100 - fee}%) and FollowThru ($fee%)."
 }
 

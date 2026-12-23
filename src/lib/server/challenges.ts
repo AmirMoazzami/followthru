@@ -139,7 +139,7 @@ export async function loadBundle(id: string): Promise<Bundle | null> {
 
 export async function loadOwnedBundle(userId: string, id: string): Promise<Bundle> {
   const bundle = await loadBundle(id);
-  if (!bundle || bundle.challenge.userId !== userId) throw new HttpError(404, "Bet not found.");
+  if (!bundle || bundle.challenge.userId !== userId) throw new HttpError(404, "Goal not found.");
   return bundle;
 }
 
@@ -190,7 +190,7 @@ export async function createChallenge(user: User, input: CreateChallengeInput): 
     [user.id],
   );
   if (count >= MAX_ACTIVE_BETS) {
-    throw new HttpError(409, `You already have ${MAX_ACTIVE_BETS} bets running. Finish or discard one first.`);
+    throw new HttpError(409, `You already have ${MAX_ACTIVE_BETS} goals running. Finish or discard one first.`);
   }
   const id = newId("ch");
   const now = DateTime.now().setZone(input.timezone);
@@ -293,7 +293,7 @@ export async function activateChallenge(
         c.id,
         c.userId,
         c.stakeCents,
-        payment.status === "demo" ? "Demo stake (no card charged)" : "Stake paid",
+        payment.status === "demo" ? "Demo deposit (no card charged)" : "Deposit paid",
         payment.intentId ?? null,
       ],
     );
@@ -307,8 +307,8 @@ export async function activateChallenge(
         userId: c.userId,
         challengeId: c.id,
         kind: "activated",
-        title: `Bet placed: ${c.title}`,
-        body: `${formatMoney(c.stakeCents)} on the line for ${plural(c.days, "day")}. First deadline: ${firstLabel}.`,
+        title: `Goal started: ${c.title}`,
+        body: `${formatMoney(c.stakeCents)} deposited for ${plural(c.days, "day")}. First deadline: ${firstLabel}.`,
       }),
     );
     return true;
@@ -348,7 +348,7 @@ async function endChallenge(
         split.charityCents,
         split.platformCents,
         charity.id,
-        status === "quit" ? "Quit: remaining stake donated" : "Bet lost: remaining stake donated",
+        status === "quit" ? "Quit: remaining deposit forfeited" : "Goal missed: remaining deposit forfeited",
       ],
     );
   }
@@ -359,18 +359,18 @@ async function endChallenge(
       challengeId: c.id,
       kind: "quit",
       title: `You quit: ${c.title}`,
-      body: remaining > 0 ? `${formatMoney(remaining)} forfeited. ${donation}` : "Nothing was left at stake.",
+      body: remaining > 0 ? `${formatMoney(remaining)} forfeited. ${donation}` : "Nothing was left of your deposit.",
     });
   }
   return insertNotification(q, {
     userId: c.userId,
     challengeId: c.id,
     kind: "failed",
-    title: `Bet lost: ${c.title}`,
+    title: `Goal missed: ${c.title}`,
     body:
       reason === "drained"
-        ? "Late penalties used up your whole stake. Ready for a rematch?"
-        : ["Too many missed days.", remaining > 0 ? donation : null, "Ready for a rematch?"].filter(Boolean).join(" "),
+        ? "Late penalties used up your whole deposit. Ready to try again?"
+        : ["Too many missed days.", remaining > 0 ? donation : null, "Ready to try again?"].filter(Boolean).join(" "),
   });
 }
 
@@ -458,7 +458,7 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
               body:
                 left > 0
                   ? `Strike ${action.strikes}. ${plural(left, "lifeline")} left.`
-                  : `Strike ${action.strikes}. No lifelines left: one more miss and your bet is lost.`,
+                  : `Strike ${action.strikes}. No lifelines left: one more miss and your deposit is forfeited.`,
             }),
           );
         }
@@ -482,7 +482,7 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
           await q(
             `insert into ledger (id, challenge_id, user_id, kind, amount_cents, note)
              values ($1, $2, $3, 'refund', $4, $5)`,
-            [newId("led"), c.id, c.userId, remaining, c.paymentMode === "demo" ? "Demo refund" : "Stake refunded"],
+            [newId("led"), c.id, c.userId, remaining, c.paymentMode === "demo" ? "Demo refund" : "Deposit refunded"],
           );
           refundDue = c.paymentMode === "stripe";
         }
@@ -495,7 +495,7 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
             body:
               remaining > 0
                 ? `${formatMoney(remaining)} is on its way back to you${c.paymentMode === "demo" ? " (demo: no real money moved)" : ""}.`
-                : "Penalties took your stake, but you finished. Respect.",
+                : "Penalties took your deposit, but you finished. Respect.",
           }),
         );
       }
@@ -606,10 +606,10 @@ export async function quitChallenge(userId: string, challengeId: string): Promis
     ]);
     return "cancelled";
   }
-  if (bundle.challenge.status !== "active") throw new HttpError(409, "This bet has already ended.");
+  if (bundle.challenge.status !== "active") throw new HttpError(409, "This goal has already ended.");
   await syncBundle(bundle, new Date());
   const fresh = await loadOwnedBundle(userId, challengeId);
-  if (fresh.challenge.status !== "active") throw new HttpError(409, "This bet has already ended.");
+  if (fresh.challenge.status !== "active") throw new HttpError(409, "This goal has already ended.");
   const note = await transaction((q) => endChallenge(q, fresh.challenge, "quit", "quit"));
   if (note) deliverLater([note]);
   return "quit";
@@ -622,8 +622,8 @@ export async function timeTravel(
 ): Promise<void> {
   const bundle = await loadOwnedBundle(userId, challengeId);
   const c = bundle.challenge;
-  if (c.paymentMode !== "demo") throw new HttpError(403, "Time travel only works on demo bets.");
-  if (c.status !== "active") throw new HttpError(409, "This bet isn't active.");
+  if (c.paymentMode !== "demo") throw new HttpError(403, "Time travel only works on demo goals.");
+  if (c.status !== "active") throw new HttpError(409, "This goal isn't active.");
   const offset = timeTravelOffset(c, bundle.tasks, bundle.taskDays, to);
   await sql("update challenges set clock_offset_minutes = $2 where id = $1", [c.id, offset]);
   const moved = await loadOwnedBundle(userId, challengeId);

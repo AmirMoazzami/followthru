@@ -58,9 +58,9 @@ export function WatchPreview() {
           )}
           {data && !challenge && (
             <div className="flex flex-1 flex-col items-center justify-center text-center">
-              <p className="text-lg font-semibold">No bet running</p>
+              <p className="text-lg font-semibold">No active goal</p>
               <Link href="/new" className="mt-3 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
-                Start a bet
+                Start a goal
               </Link>
             </div>
           )}

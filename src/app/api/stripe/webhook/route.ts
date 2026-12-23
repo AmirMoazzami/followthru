@@ -32,8 +32,8 @@ export const POST = route(async (request) => {
         userId: bundle.challenge.userId,
         challengeId: bundle.challenge.id,
         kind: "payment_failed",
-        title: "Your stake didn't go through",
-        body: `We couldn't charge ${formatMoney(bundle.challenge.stakeCents)}. Open the bet and try another card.`,
+        title: "Your deposit didn't go through",
+        body: `We couldn't charge ${formatMoney(bundle.challenge.stakeCents)}. Open the goal and try another card.`,
       });
     }
   }

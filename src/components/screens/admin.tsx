@@ -32,7 +32,7 @@ function MoneyBlock({ title, totals }: { title: string; totals: Totals }) {
     <section>
       <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">{title}</h2>
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="Held in active bets" value={formatMoney(totals.heldCents)} accent />
+        <Stat label="Held for active goals" value={formatMoney(totals.heldCents)} accent />
         <Stat label="Refunded" value={formatMoney(totals.refundedCents)} />
         <Stat label="Owed to charities" value={formatMoney(totals.charityCents)} />
         <Stat label="FollowThru 30%" value={formatMoney(totals.platformCents)} />
@@ -51,7 +51,7 @@ export function AdminScreen() {
     <div className="space-y-6">
       <PageHeader
         title="Money"
-        subtitle={summary ? `${summary.users} real accounts` : "Stakes, refunds and what is owed."}
+        subtitle={summary ? `${summary.users} real accounts` : "Deposits, refunds and what is owed."}
         action={
           <Button size="sm" variant="ghost" onClick={() => mutate()} aria-label="Refresh">
             <RefreshCw />
@@ -90,8 +90,8 @@ export function AdminScreen() {
             )}
           </section>
           <p className="text-xs text-muted-foreground">
-            Bets: {Object.entries(summary.bets).map(([status, count]) => `${count} ${status}`).join(" · ") || "none yet"}.
-            Charity totals are what FollowThru owes each charity from forfeited stakes. Payouts to charities are made from
+            Goals: {Object.entries(summary.bets).map(([status, count]) => `${count} ${status}`).join(" · ") || "none yet"}.
+            Charity totals are what FollowThru owes each charity from forfeited deposits. Payouts to charities are made from
             this ledger.
           </p>
         </>

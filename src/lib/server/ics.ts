@@ -50,7 +50,7 @@ export function buildIcs(view: ChallengeView): string {
         `DTSTART:${stamp(due.minus({ minutes: lead }))}`,
         `DTEND:${stamp(due)}`,
         `SUMMARY:${escapeText(`${task.title} (due ${task.dueLabel})`)}`,
-        `DESCRIPTION:${escapeText(`${description} Bet: ${view.title}, day ${day.index + 1} of ${view.days}.`)}`,
+        `DESCRIPTION:${escapeText(`${description} Goal: ${view.title}, day ${day.index + 1} of ${view.days}.`)}`,
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
         `DESCRIPTION:${escapeText(`${task.title} is due at ${task.dueLabel}`)}`,

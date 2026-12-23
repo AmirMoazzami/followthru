@@ -69,7 +69,7 @@ export function TodayScreen() {
 
       {error && !data && (
         <Alert variant="destructive">
-          <AlertTitle>Couldn&apos;t load your bets</AlertTitle>
+          <AlertTitle>Couldn&apos;t load your goals</AlertTitle>
           <AlertDescription className="flex items-center justify-between gap-3">
             {errorMessage(error)}
             <Button size="sm" variant="secondary" onClick={() => mutate()}>
@@ -90,14 +90,14 @@ export function TodayScreen() {
       {data && active.length === 0 && pending.length === 0 && (
         <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-primary/20 via-card to-card p-6 ring-1 ring-primary/25">
           <HandCoins className="size-10 text-primary" />
-          <h2 className="mt-4 text-2xl font-semibold tracking-tight">No bet running.</h2>
+          <h2 className="mt-4 text-2xl font-semibold tracking-tight">No active goal.</h2>
           <p className="mt-2 text-muted-foreground">
-            Pick the thing you keep putting off. Put money on it. Follow through and you get every cent back. Slack off and
+            Pick the thing you keep putting off. Make a deposit. Follow through and you get every cent back. Slack off and
             it goes to cancer research.
           </p>
           <Button asChild size="xl" className="mt-5 w-full">
             <Link href="/new">
-              Bet on yourself <ArrowRight />
+              Deposit and start <ArrowRight />
             </Link>
           </Button>
           <div className="mt-5 grid grid-cols-2 gap-2">

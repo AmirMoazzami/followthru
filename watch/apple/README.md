@@ -1,6 +1,6 @@
 # FollowThru for Apple Watch
 
-Independent watchOS 10 app. It pairs with a code, shows today's bets, checks in, talks to the coach, and places a quick bet. Alarms fire 30 minutes before each upcoming deadline.
+Independent watchOS 10 app. It pairs with a code, shows today's goals, checks in, talks to the coach, and starts a quick goal. Alarms fire 30 minutes before each upcoming deadline.
 
 The HTTP client, models, and pairing loop live in `Core` (`FollowThruCore`) and are unit-tested. The SwiftUI app is `FollowThruWatch`. Both speak the contract in `docs/watch-api.md`.
 

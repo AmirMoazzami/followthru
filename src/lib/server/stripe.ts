@@ -47,7 +47,7 @@ export async function createStakeIntent(
       return { id: existing.id, clientSecret: existing.client_secret };
     }
     if (existing.status === "succeeded" || existing.status === "processing") {
-      throw new HttpError(409, "This stake is already paid.");
+      throw new HttpError(409, "This deposit is already paid.");
     }
   }
   const customer = await ensureCustomer(user);
@@ -57,7 +57,7 @@ export async function createStakeIntent(
     customer,
     setup_future_usage: "off_session",
     automatic_payment_methods: { enabled: true },
-    description: `${APP_NAME} stake: ${challenge.title}`.slice(0, 200),
+    description: `${APP_NAME} deposit: ${challenge.title}`.slice(0, 200),
     metadata: tags({ challenge_id: challenge.id, user_id: user.id, kind: "stake" }),
   });
   if (!intent.client_secret) throw new Error("Stripe did not return a client secret");
@@ -89,7 +89,7 @@ export async function chargeSavedCard(
         payment_method: user.stripePaymentMethodId,
         off_session: true,
         confirm: true,
-        description: `${APP_NAME} stake: ${challenge.title}`.slice(0, 200),
+        description: `${APP_NAME} deposit: ${challenge.title}`.slice(0, 200),
         metadata: tags({ challenge_id: challenge.id, user_id: user.id, kind: "stake", source: "watch" }),
       },
       { idempotencyKey: `stake-offsession-${challenge.id}` },

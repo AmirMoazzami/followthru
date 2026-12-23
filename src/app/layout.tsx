@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "FollowThru: bet on yourself",
+    default: "FollowThru: deposit money, reach your goal, get it back",
     template: "%s · FollowThru",
   },
   description:

@@ -5,7 +5,7 @@ import { CHARITIES, PLATFORM_FEE_PERCENT } from "@/lib/catalog";
 
 const STEPS = [
   { n: "01", title: "Name the thing you keep postponing", body: "One goal, one to five daily tasks, each with a deadline that fits your day." },
-  { n: "02", title: "Put money on it", body: "A stake big enough to sting. It sits with Stripe until the bet is over." },
+  { n: "02", title: "Make a deposit", body: "An amount you'd hate to lose. You pay it through Stripe when the goal starts." },
   { n: "03", title: "Check in, every day, on time", body: "Your phone and your watch nag you before every deadline. Your coach tells you exactly what to do next." },
   { n: "04", title: "Get it all back, or don't", body: "Follow through and every remaining cent is refunded. Quit, miss too many days, and it's gone." },
 ];
@@ -23,14 +23,14 @@ export default function HomePage() {
       <main className="mx-auto w-full max-w-5xl px-5 pb-24">
         <section className="grid items-center gap-12 py-12 lg:grid-cols-[1.1fr_0.9fr] lg:py-20">
           <div>
-            <p className="text-sm font-semibold tracking-wide text-primary uppercase">A bet you make with yourself</p>
+            <p className="text-sm font-semibold tracking-wide text-primary uppercase">Deposit money. Reach your goal. Get it back.</p>
             <h1 className="mt-3 text-5xl leading-[1.05] font-semibold tracking-tight sm:text-6xl">
               Follow through.
               <br />
               Or pay for it.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-              Stake real money on a goal. Do the tasks you promised, on the days you promised, and we send every cent
+              Deposit money on a goal. Do the tasks you promised, on the days you promised, and we send every cent
               back. Miss them and {100 - PLATFORM_FEE_PERCENT}% goes to a charity you choose, starting with cancer
               research. We keep {PLATFORM_FEE_PERCENT}%.
             </p>
@@ -50,16 +50,16 @@ export default function HomePage() {
           </div>
 
           <div id="sign-in" className="rounded-3xl bg-card p-6 ring-1 ring-border sm:p-8">
-            <h2 className="text-xl font-semibold">Start a bet</h2>
+            <h2 className="text-xl font-semibold">Start a goal</h2>
             <p className="mt-1 mb-6 text-sm text-muted-foreground">
-              Sign in with the Google account you want this bet tied to. One account, your bets, your coach, your watch.
+              Sign in with the account you want to use. One account for your goals, your deposits, your coach and your watch.
             </p>
             <SignInPanel />
           </div>
         </section>
 
         <section className="py-8">
-          <h2 className="text-2xl font-semibold tracking-tight">How a bet works</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
           <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {STEPS.map((step) => (
               <li key={step.n} className="rounded-2xl bg-card/70 p-5 ring-1 ring-border">
@@ -75,7 +75,7 @@ export default function HomePage() {
           <article className="rounded-2xl bg-card/70 p-5 ring-1 ring-border">
             <h3 className="font-semibold">Late still costs you</h3>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Miss a deadline and a slice of your stake is forfeited on the spot, split the same way: charity and
+              Miss a deadline and a slice of your deposit is forfeited on the spot, split the same way: charity and
               FollowThru. Check in before midnight and you dodge the strike. Miss the whole day and a lifeline is gone.
             </p>
           </article>
@@ -83,22 +83,22 @@ export default function HomePage() {
             <h3 className="font-semibold">A coach who checks your work</h3>
             <p className="mt-1.5 text-sm text-muted-foreground">
               Ask &quot;should I skip today?&quot; and get a straight answer. Every day you also check in with your coach,
-              and that check-in is part of the bet.
+              and that check-in is part of the goal.
             </p>
           </article>
           <article className="rounded-2xl bg-card/70 p-5 ring-1 ring-border">
             <h3 className="font-semibold">Quitting is allowed. It isn&apos;t free.</h3>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              You confirm twice. Whatever is still at stake is donated immediately, and the bet ends. No refunds for
+              You confirm twice. Whatever is left of your deposit is forfeited immediately, and the goal ends. No refunds for
               changing your mind.
             </p>
           </article>
         </section>
 
         <section className="py-8">
-          <h2 className="text-2xl font-semibold tracking-tight">Where lost bets go</h2>
+          <h2 className="text-2xl font-semibold tracking-tight">Where forfeited deposits go</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            You pick the charity when you place the bet. Cancer research is the default. FollowThru keeps{" "}
+            You pick the charity when you make the deposit. Cancer research is the default. FollowThru keeps{" "}
             {PLATFORM_FEE_PERCENT}% of whatever you forfeit; the rest is recorded against the charity you chose.
           </p>
           <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -115,19 +115,19 @@ export default function HomePage() {
         <section className="mt-4 flex flex-col items-start gap-4 rounded-3xl bg-primary/10 p-6 ring-1 ring-primary/30 sm:flex-row sm:items-center sm:justify-between sm:p-8">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight">Your move.</h2>
-            <p className="mt-1 text-muted-foreground">The goal you&apos;ve been postponing already has a price. Make it official.</p>
+            <p className="mt-1 text-muted-foreground">The goal you&apos;ve been postponing is waiting. Make it official.</p>
           </div>
           <a
             href="#sign-in"
             className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-primary-foreground"
           >
-            Bet on yourself <ArrowRight className="size-5" />
+            Deposit and start <ArrowRight className="size-5" />
           </a>
         </section>
       </main>
 
       <footer className="border-t border-border/60 py-8 text-center text-xs text-muted-foreground">
-        FollowThru by Advizion. Stakes are held by Stripe and refunded when you finish. This is a commitment contract,
+        FollowThru by Advizion. Deposits are paid through Stripe and refunded when you finish. This is a commitment contract,
         not a prize draw: you only ever get your own money back.
       </footer>
     </div>

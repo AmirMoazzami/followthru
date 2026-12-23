@@ -13,11 +13,11 @@ export const POST = route(async (request, { params }: Context) => {
   const c = bundle.challenge;
   if (c.status === "active") return Response.json({ status: "active", challenge: buildView(bundle) });
   if (c.status !== "pending_payment" || c.paymentMode !== "stripe" || !c.stripePaymentIntentId) {
-    throw new HttpError(409, "There's no payment to confirm for this bet.");
+    throw new HttpError(409, "There's no payment to confirm for this goal.");
   }
   const intent = await retrieveIntent(c.stripePaymentIntentId);
   if (intent.metadata?.challenge_id !== c.id || intent.amount !== c.stakeCents) {
-    throw new HttpError(409, "This payment doesn't match the bet.");
+    throw new HttpError(409, "This payment doesn't match the goal.");
   }
   if (intent.status !== "succeeded") return Response.json({ status: intent.status });
   await rememberPaymentMethod(user.id, intent);

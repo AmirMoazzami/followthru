@@ -21,7 +21,7 @@ No Stripe MCP is connected, and Advizion's live keys are in AWS Secrets Manager 
 
 Put these on the host that runs the web app (Cursor secrets or the host environment). Never write them into git, never print them, never paste them into chat.
 
-The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts`. `DATABASE_URL` is set by the host when Postgres is attached. Do not invent one. `DATABASE_URL_UNPOOLED` is optional; migrations use it when set, otherwise `DATABASE_URL`.
+The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts`. `DATABASE_URL` is in Secrets Manager as `followthru/DATABASE_URL`; run `./infra/migrate.sh` to migrate it. `DATABASE_URL_UNPOOLED` is optional; migrations use it when set, otherwise `DATABASE_URL`.
 
 ### Required before real money and real sign-in
 
@@ -30,6 +30,8 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `STRIPE_SECRET_KEY` | Existing Advizion Stripe account, secret key (`sk_live_...` or `sk_test_...` while testing) | Same account as AdVision. Do not create a second Stripe account. |
 | `STRIPE_PUBLISHABLE_KEY` | Same account, publishable key (`pk_live_...` or `pk_test_...`) | The server exposes this from `/api/config` only when the secret key is also set. |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret of a **new** webhook, this app only | See Stripe steps. Do not reuse AdVision's webhook secret. |
+| `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | Printed by `./infra/deploy.sh` | FollowThru's own user pool. Do not use AdVizion's. |
+| `COGNITO_CLIENT_SECRET` | Secrets Manager, `followthru/COGNITO_CLIENT_SECRET` | |
 | `GOOGLE_WEB_CLIENT_ID` | New Google OAuth **web** client | Authorized JavaScript origins = the deployed site origin. |
 | `GOOGLE_IOS_CLIENT_ID` | New Google OAuth **iOS** client | Bundle id `com.advizion.followthru`. |
 | `GOOGLE_ANDROID_CLIENT_ID` | New Google OAuth **Android** client | Package `com.advizion.followthru` plus the app signing SHA-1. |
@@ -45,7 +47,6 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `OPENAI_MODEL` | Optional. Default `gpt-5-mini` | Only used when `OPENAI_API_KEY` is set. |
 | `ANTHROPIC_API_KEY` | Anthropic | Used only when OpenAI is unset. |
 | `ANTHROPIC_MODEL` | Optional. Default `claude-haiku-4-5` | Only used when `ANTHROPIC_API_KEY` is set. |
-| `FCM_SERVICE_ACCOUNT_JSON` | Firebase service account JSON, one line | Android push is skipped. Local alarms in the phone app still schedule. |
 | `APNS_KEY_P8` | Contents of the Apple `.p8` auth key | iOS push is skipped. |
 | `APNS_KEY_ID` | Key id of that `.p8` | Required with `APNS_KEY_P8`. |
 | `APNS_TEAM_ID` | Apple developer team id | Required with `APNS_KEY_P8`. |
@@ -60,8 +61,6 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `CAP_SERVER_URL` | Shell, before `npx cap sync` | The deployed site URL. Android emulator talking to a computer: `http://10.0.2.2:4877`. |
 | `API_BASE_URL` | `watch/apple/FollowThruWatch/Info.plist` | Same deployed site, `https`. |
 | `followthruApiBaseUrl` | Wear OS Gradle property | `./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://<host>` |
-
-Do not commit `google-services.json` or `GoogleService-Info.plist`.
 
 ## What you must do
 

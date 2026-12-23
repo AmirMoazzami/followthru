@@ -27,7 +27,7 @@ export function CoachScreen() {
   const params = useSearchParams();
   const { data, mutate } = useCoach();
   const { data: bets, mutate: refreshBets } = useChallenges();
-  const [draft, setDraft] = useState(params.get("prompt") === "quit" ? "I want to quit my bet." : "");
+  const [draft, setDraft] = useState(params.get("prompt") === "quit" ? "I want to quit my goal." : "");
   const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const messages = data?.messages ?? [];
@@ -98,8 +98,8 @@ export function CoachScreen() {
         <h1 className="text-2xl font-semibold tracking-tight">Coach</h1>
         <p className="text-sm text-muted-foreground">
           {data?.provider && data.provider !== "builtin"
-            ? "Ask anything. Your coach knows your bets, your deadlines and what's at stake."
-            : "Ask anything. Your coach works from your bets and deadlines."}
+            ? "Ask anything. Your coach knows your goals, your deadlines and your deposit."
+            : "Ask anything. Your coach works from your goals and deadlines."}
         </p>
       </div>
 

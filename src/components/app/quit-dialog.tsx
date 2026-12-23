@@ -70,7 +70,7 @@ export function QuitDialog({
         {step === 1 ? (
           <>
             <DialogHeader>
-              <DialogTitle className="text-xl">Quit this bet?</DialogTitle>
+              <DialogTitle className="text-xl">Quit this goal?</DialogTitle>
               <DialogDescription className="text-base">
                 You&apos;ll forfeit <strong className="text-foreground">{formatMoney(challenge.atStakeCents)}</strong> right
                 now: {formatMoney(charity)} goes to {challenge.charity.name} and {formatMoney(platform)} to FollowThru. This
@@ -101,7 +101,7 @@ export function QuitDialog({
               <DialogTitle className="text-xl">Are you sure?</DialogTitle>
               <DialogDescription>
                 Type <strong className="text-foreground">QUIT</strong> to donate your remaining{" "}
-                {formatMoney(challenge.atStakeCents)} and end the bet.
+                {formatMoney(challenge.atStakeCents)} and end the goal.
               </DialogDescription>
             </DialogHeader>
             <Input

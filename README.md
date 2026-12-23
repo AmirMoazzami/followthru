@@ -1,6 +1,6 @@
 # FollowThru
 
-Bet on yourself. You stake money on a goal, check in on the tasks you promised, and get the stake back when you follow through. Quit or fail and the remainder is owed to a charity you choose (American Cancer Society by default). FollowThru keeps 30%. A missed deadline forfeits a slice of the stake immediately, so the cost of slipping shows up before the day is over.
+Deposit money on a goal, check in on the tasks you promised, and get the deposit back when you follow through. Quit or fail and the remainder is owed to a charity you choose (American Cancer Society by default). FollowThru keeps 30%. A missed deadline forfeits a slice of the deposit immediately, so the cost of slipping shows up before the day is over.
 
 The phone app is this web app. iOS and Android are a Capacitor shell around the same deployed site. Apple Watch and Wear OS are native apps that share `docs/watch-api.md`. A browser preview of the wrist layout is at `/watch`.
 
@@ -23,14 +23,14 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 
 ## Money
 
-- Stake $5–$1000, 3–180 days, up to 5 tasks, plus a daily coach check-in.
-- Up to 3 live bets.
-- Late penalty is a percent of the original stake, taken when the deadline passes. Checking in before local midnight marks the task late and avoids a strike.
-- A day still open at local midnight is a strike. Lifelines (0–3, default 1) absorb strikes. One more miss fails the bet.
-- Burning the whole stake on late penalties fails it as drained.
-- Finishing refunds whatever is still at stake. Quitting an active bet forfeits the rest after you type `QUIT`.
+- Deposit $5–$1000, 3–180 days, up to 5 tasks, plus a daily coach check-in.
+- Up to 3 live goals.
+- Late penalty is a percent of the original deposit, taken when the deadline passes. Checking in before local midnight marks the task late and avoids a strike.
+- A day still open at local midnight is a strike. Lifelines (0–3, default 1) absorb strikes. One more miss fails the goal.
+- Burning the whole deposit on late penalties fails it as drained.
+- Finishing refunds whatever is left of the deposit. Quitting an active goal forfeits the rest after you type `QUIT`.
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
-- Demo bets can jump the clock from the bet screen. Real bets cannot.
+- Demo goals can jump the clock from the goal screen. Real goals cannot.
 
 ## Plan and journal
 
@@ -39,15 +39,15 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Type a to-do the way you'd say it: "Call mom tomorrow at 3pm for 20 min urgent". Without a time, the planner books the next free gap between 8 AM and 10 PM.
 - **Can't now** moves it to the next free time today, or to tomorrow. On a full day, a higher priority to-do takes the place of lower priority ones, which move to their next free gap.
 - **Replan my day** lays out what is left by priority. Short items fill the gaps and the rest rolls to the next day with room.
-- Bet deadlines never move. The 30 minutes before each one stay free. To-dos marked as an exact time never move by themselves.
-- The day counter shows what is done and left today, bet tasks included, and counts down to the next one.
+- Goal deadlines never move. The 30 minutes before each one stay free. To-dos marked as an exact time never move by themselves.
+- The day counter shows what is done and left today, goal tasks included, and counts down to the next one.
 - Reminders come from `/api/cron/tick` (inbox and push), on-device alarms in the phone apps, and in the page while it is open.
 
 Scheduling rules are in `src/lib/planner.ts`. The coach does not read the journal.
 
 ## What this shares with AdVision, and what it does not
 
-AdVision (`advision_backend`) keeps live Stripe keys in AWS Secrets Manager. Its checkout sells credit packs and team plans through Stripe **price IDs**. FollowThru does not use those prices. It charges a PaymentIntent for a stake and tags every Stripe object with `metadata.app=followthru` and `metadata.category=followthru` (override with `STRIPE_CATEGORY`). Use the same Stripe account. Add a **new** webhook for this app. Do not point AdVision's existing webhook here, and do not reuse AdVision price IDs.
+AdVision (`advision_backend`) keeps live Stripe keys in AWS Secrets Manager. Its checkout sells credit packs and team plans through Stripe **price IDs**. FollowThru does not use those prices. It charges a PaymentIntent for a deposit and tags every Stripe object with `metadata.app=followthru` and `metadata.category=followthru` (override with `STRIPE_CATEGORY`). Use the same Stripe account. Add a **new** webhook for this app. Do not point AdVision's existing webhook here, and do not reuse AdVision price IDs.
 
 AdVision user login is Amazon Cognito. The Google OAuth client in that repo is for Google Ads, not for signing people in. FollowThru needs three new Google OAuth clients (web, iOS, Android). Do not put the Ads client id or client secret into this app.
 
@@ -63,6 +63,8 @@ Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET
 
 | Variable | What it does |
 | --- | --- |
+| `COGNITO_REGION` / `COGNITO_USER_POOL_ID` / `COGNITO_CLIENT_ID` | Email sign-in, FollowThru's own user pool |
+| `COGNITO_CLIENT_SECRET` | Secret of that pool's app client |
 | `GOOGLE_WEB_CLIENT_ID` | Google Identity Services on the web |
 | `GOOGLE_IOS_CLIENT_ID` | Native iOS sign-in audience |
 | `GOOGLE_ANDROID_CLIENT_ID` | Native Android sign-in audience |
@@ -73,18 +75,28 @@ Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Coach. Default model `gpt-5-mini` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | Coach if OpenAI is unset |
 | `CRON_SECRET` | `Authorization: Bearer` for `GET` or `POST /api/cron/tick` |
-| `ADMIN_EMAILS` | Comma-separated Google emails allowed on `/admin` |
-| `FCM_SERVICE_ACCOUNT_JSON` | Firebase service account JSON for Android push |
+| `ADMIN_EMAILS` | Comma-separated account emails allowed on `/admin` |
 | `APNS_KEY_P8` | APNs auth key (`.p8` contents) |
 | `APNS_KEY_ID` / `APNS_TEAM_ID` | APNs token auth |
 | `APNS_BUNDLE_ID` | Default `com.advizion.followthru` |
 | `APNS_PRODUCTION` | `true` for production APNs, otherwise sandbox |
 | `DEMO_LOGIN` | Set to `off` to hide demo sign-in |
-| `DATABASE_URL` | Postgres. Set by the host in production. Leave unset locally |
+| `DATABASE_URL` | Postgres. In AWS Secrets Manager as `followthru/DATABASE_URL`. Leave unset locally |
 
-Without an AI key the coach is a built-in one that still knows the user's bets, deadlines, and money. Crisis language gets a 988 response and the coach stops.
+Without an AI key the coach is a built-in one that still knows the user's goals, deadlines, and money. Crisis language gets a 988 response and the coach stops.
 
 Call `/api/cron/tick` about once a minute with `Authorization: Bearer $CRON_SECRET`. It applies penalties and strikes, sends due reminders, retries refunds, and drops expired pairing codes.
+
+## AWS (sign-in and database)
+
+FollowThru runs in Advizion's AWS account (`us-west-2`) with its own CloudFormation stack, `followthru`: a Cognito user pool, a private Postgres database, their secrets (`followthru/...`) and a small ECS cluster for one-off tasks. It shares no users, tables or security groups with AdVizion. Codes are emailed from `no-reply@advizion.ai` through Advizion's SES.
+
+```bash
+./infra/deploy.sh    # create or update the stack, then print the user pool and client ids
+./infra/migrate.sh   # apply migrations/ to the database, from inside AWS
+```
+
+The database only accepts connections from the stack's `AppSecurityGroup`, so a server that needs it must run in that group.
 
 ## Phone apps (iOS and Android)
 
@@ -108,7 +120,7 @@ npx cap open ios
 
 In Xcode, pick your Apple team, then run the FollowThru scheme on a device or simulator. The Apple Watch app is separate: `cd watch/apple && xcodegen generate && open FollowThru.xcodeproj`, set `API_BASE_URL` in `FollowThruWatch/Info.plist` to that same site, and sign `com.advizion.followthru.watch`.
 
-Do not commit `google-services.json` or `GoogleService-Info.plist`. Alarms for the next 7 days are scheduled on the device. Push uses FCM on Android and APNs on iOS.
+There is no Firebase. Alarms for the next 7 days are scheduled on the device each time the app opens. iPhones can also get push straight from Apple (APNs). Android phones don't get server push, so news such as a failed payment waits in the app's inbox.
 
 ## Watches
 
@@ -119,4 +131,4 @@ Do not commit `google-services.json` or `GoogleService-Info.plist`. Alarms for t
 
 ## Admin
 
-`/admin` is visible to Google accounts listed in `ADMIN_EMAILS`. It shows live versus demo totals, what is owed to each charity, and the platform's 30%.
+`/admin` is visible to accounts listed in `ADMIN_EMAILS`. It shows live versus demo totals, what is owed to each charity, and the platform's 30%.

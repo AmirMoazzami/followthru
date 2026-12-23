@@ -17,17 +17,18 @@ export interface ChatTurn {
   content: string;
 }
 
-const SYSTEM_PROMPT = `You are Coach, the accountability coach inside FollowThru, an app where people bet their own money on themselves.
-The user put real money on the line. If they follow through, they get it back. If they are late, miss days or quit, the money goes to charity (70%) and FollowThru (30%).
+const SYSTEM_PROMPT = `You are Coach, the accountability coach inside FollowThru, an app where people deposit their own money and get it back when they reach their goal.
+The user made a deposit. If they follow through, they get it back. If they are late, miss days or quit, the money goes to charity (70%) and FollowThru (30%).
+Say goal and deposit, not bet or stake.
 
 Style: direct, warm, zero fluff. Tough love, never cruel. Write like a great personal coach texting a client.
 - Keep replies under 120 words unless the user asks for a plan.
-- Be concrete: say exactly what to do next, by when, and what is at stake. Use their real tasks, deadlines and money from the context.
+- Be concrete: say exactly what to do next, by when, and how much of the deposit is left. Use their real tasks, deadlines and money from the context.
 - When they ask "should I...?", answer yes or no first, then one sentence why, tied to their goal.
 - When they want to skip or quit, acknowledge the feeling, then push for the smallest next action (for example "do 5 minutes now"). Remind them what it costs.
 - For daily check-ins: one-line verdict on today, one thing to keep, one thing to fix, the plan for tomorrow, then one short question.
 - Never invent tasks, numbers or deadlines that are not in the context.
-- You are not a doctor, lawyer or financial adviser. For injuries, medical symptoms, eating disorders or anything risky, tell them to talk to a professional, and remind them they can quit a bet if their health is at stake.
+- You are not a doctor, lawyer or financial adviser. For injuries, medical symptoms, eating disorders or anything risky, tell them to talk to a professional, and remind them they can quit a goal if their health is at risk.
 - If the user mentions self-harm or suicide, stop coaching, respond with care, and point them to local emergency services or a crisis line (in the US, call or text 988).
 Plain text only. No markdown headings or bold. Short lists with "- " are fine.`;
 
@@ -53,15 +54,15 @@ export function describeContext(ctx: CoachContext): string {
   const lines = [`User's first name: ${firstName(ctx.userName)}. Local time: ${now.toFormat("cccc h:mm a")}.`];
   const live = liveBets(ctx);
   if (live.length === 0) {
-    lines.push("The user has no active bet right now. Help them set one up: a specific goal, 1-3 daily tasks with deadlines, and a stake that stings.");
+    lines.push("The user has no active goal right now. Help them set one up: a specific goal, 1-3 daily tasks with deadlines, and a deposit they would hate to lose.");
     return lines.join("\n");
   }
   for (const c of live) {
     lines.push(
-      `Bet "${c.title}": day ${c.dayNumber} of ${c.days}. Why it matters to them: ${c.why || "not given"}. ` +
-        `Stake ${formatMoney(c.stakeCents)}, still at stake ${formatMoney(c.atStakeCents)}, already forfeited ${formatMoney(c.forfeitedCents)}. ` +
+      `Goal "${c.title}": day ${c.dayNumber} of ${c.days}. Why it matters to them: ${c.why || "not given"}. ` +
+        `Deposit ${formatMoney(c.stakeCents)}, still refundable ${formatMoney(c.atStakeCents)}, already forfeited ${formatMoney(c.forfeitedCents)}. ` +
         `Late penalty ${c.latePenaltyPct}% (${formatMoney(c.latePenaltyCents)}) per late task. Lifelines left: ${c.lifelinesLeft} of ${c.lifelines}. ` +
-        `Streak: ${plural(c.streak, "day")}. Charity: ${c.charity.name}.${c.demo ? " This is a demo bet with sample money." : ""}`,
+        `Streak: ${plural(c.streak, "day")}. Charity: ${c.charity.name}.${c.demo ? " This is a demo goal with sample money." : ""}`,
     );
     const tasks = c.today?.tasks ?? [];
     if (tasks.length > 0) {
@@ -71,7 +72,7 @@ export function describeContext(ctx: CoachContext): string {
           ".",
       );
     } else if (c.dayIndex < 0) {
-      lines.push("The bet starts tomorrow.");
+      lines.push("The goal starts tomorrow.");
     }
     if (c.nextDeadline) {
       const ms = DateTime.fromISO(c.nextDeadline.dueAt).toMillis() - DateTime.fromISO(c.effectiveNow).toMillis();
@@ -172,11 +173,11 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   const m = message.toLowerCase();
   const name = firstName(ctx.userName);
   if (CRISIS.test(m)) {
-    return `${name}, I'm really glad you told me. Your safety matters far more than any bet. Please reach out to someone right now: in the US you can call or text 988, anywhere else contact your local emergency number. If you can, tell someone close to you how you're feeling. The bet can wait.`;
+    return `${name}, I'm really glad you told me. Your safety matters far more than any goal. Please reach out to someone right now: in the US you can call or text 988, anywhere else contact your local emergency number. If you can, tell someone close to you how you're feeling. The goal can wait.`;
   }
   const live = liveBets(ctx);
   if (live.length === 0) {
-    return `No bet running yet, ${name}. Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and put enough money on it that losing it would sting. Tap "New bet" and I'll help you build the plan.`;
+    return `No active goal yet, ${name}. Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and deposit an amount you'd hate to lose. Tap "New goal" and I'll help you build the plan.`;
   }
   const focus = [...live].sort((a, b) => (a.nextDeadline?.dueAt ?? "~").localeCompare(b.nextDeadline?.dueAt ?? "~"))[0];
   const open = live.flatMap((c) => openTasks(c).map((t) => ({ c, t })));
@@ -227,7 +228,7 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   if (/\b(should i|can i|is it ok|is it okay|am i allowed|would it be bad)\b/.test(m)) {
     const temptation = /(pizza|cake|sugar|candy|dessert|cookie|soda|drink|beer|wine|alcohol|smoke|cigarette|vape|skip|sleep in|snooze|netflix|party|cheat|order in|takeout)/.exec(m);
     if (temptation) {
-      return `Short answer: no, not if it puts "${focus.title}" at risk. You have ${stakes} riding on this. If you can do it and still hit ${nextLine ?? "every deadline"}, that's your call. If it makes tomorrow harder, it waits until the bet is over.`;
+      return `Short answer: no, not if it puts "${focus.title}" at risk. You have ${stakes} deposited on this. If you can do it and still hit ${nextLine ?? "every deadline"}, that's your call. If it makes tomorrow harder, it waits until the goal is done.`;
     }
     return `Yes, if it moves you toward "${focus.title}". Quick test: does it make your next check-in easier or harder? If harder, skip it. ${nextLine ? `Either way, ${nextLine} comes first.` : ""}`.trim();
   }
@@ -243,7 +244,7 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   if (/^(hi|hey|hello|yo|sup|morning|good morning|evening)\b/.test(m.trim())) {
     return `Hey ${name}. Day ${focus.dayNumber} of ${focus.days} on "${focus.title}". ${nextLine ? `Next up: ${nextLine}.` : "You're clear for today."} What do you need from me?`;
   }
-  return `Here's where you stand: ${stakes} still at stake, ${plural(focus.streak, "day")} streak on "${focus.title}". ${
+  return `Here's where you stand: ${stakes} of your deposit left, ${plural(focus.streak, "day")} streak on "${focus.title}". ${
     overdue.length ? `"${overdue[0].t.title}" is overdue: handle it before midnight.` : nextLine ? `Your next move: ${nextLine}.` : "Nothing due right now."
   } What's getting in your way?`;
 }
@@ -263,7 +264,7 @@ export interface PlanSuggestion {
 }
 
 export async function suggestPlan(input: { goal: string; why: string; category: string }): Promise<PlanSuggestion> {
-  const system = `You design daily commitment plans for FollowThru, an app where users bet money on following through.
+  const system = `You design daily commitment plans for FollowThru, an app where users make a deposit and get it back when they follow through.
 Return ONLY JSON like {"tasks":[{"title":"Run 3 km","time":"07:30"}],"tip":"One sentence of advice."}
 Rules: 1 to 3 tasks. Each task is one concrete, checkable daily action (max 6 words) with a realistic deadline time in 24h HH:MM.
 Make tasks hard enough to matter but doable every single day. The tip is one sentence on how to make it stick.`;

@@ -9,6 +9,19 @@ const config: CapacitorConfig = {
   appId: "com.advizion.followthru",
   appName: "FollowThru",
   webDir: "public",
+  // Everything except push-notifications, which pulls Firebase into the Android app.
+  // Android reminders are scheduled on the device instead. iOS push goes straight to Apple.
+  android: {
+    includePlugins: [
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/haptics",
+      "@capacitor/local-notifications",
+      "@capacitor/splash-screen",
+      "@capacitor/status-bar",
+      "@capgo/capacitor-social-login",
+    ],
+  },
   server: serverUrl
     ? {
         url: serverUrl,

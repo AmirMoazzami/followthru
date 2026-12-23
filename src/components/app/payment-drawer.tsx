@@ -40,7 +40,7 @@ async function confirmUntilActive(challengeId: string): Promise<ChallengeView> {
     if (res.status !== "processing") throw new Error("Your payment didn't go through. Try another card.");
     await new Promise((r) => setTimeout(r, 1500));
   }
-  throw new Error("Your payment is still processing. We'll start your bet as soon as it clears.");
+  throw new Error("Your payment is still processing. We'll start your goal as soon as it clears.");
 }
 
 function StripeForm({ challenge, onPaid }: { challenge: ChallengeView; onPaid: (c: ChallengeView) => void }) {
@@ -57,7 +57,7 @@ function StripeForm({ challenge, onPaid }: { challenge: ChallengeView; onPaid: (
       const { error: stripeError } = await stripe.confirmPayment({
         elements,
         redirect: "if_required",
-        confirmParams: { return_url: `${window.location.origin}/bets/${challenge.id}?paid=1` },
+        confirmParams: { return_url: `${window.location.origin}/goals/${challenge.id}?paid=1` },
       });
       if (stripeError) throw new Error(stripeError.message ?? "Payment failed.");
       onPaid(await confirmUntilActive(challenge.id));
@@ -82,7 +82,7 @@ function StripeForm({ challenge, onPaid }: { challenge: ChallengeView; onPaid: (
       <DrawerFooter>
         <Button size="xl" onClick={pay} disabled={!stripe || busy}>
           {busy ? <Loader2 className="animate-spin" /> : <Lock />}
-          Stake {formatMoney(challenge.stakeCents)}
+          Deposit {formatMoney(challenge.stakeCents)}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
           Payments are processed securely by Stripe. Follow through and it&apos;s refunded to this card.
@@ -172,7 +172,7 @@ export function PaymentDrawer({
         <div className="mx-auto w-full max-w-md pb-safe">
           <DrawerHeader>
             <DrawerTitle className="text-xl font-semibold">
-              {isDemo ? "Place your demo stake" : "Put your money where your mouth is"}
+              {isDemo ? "Make your demo deposit" : "Make your deposit"}
             </DrawerTitle>
             <DrawerDescription>
               {challenge ? `${formatMoney(challenge.stakeCents)} on "${challenge.title}" for ${challenge.days} days` : ""}
@@ -183,7 +183,7 @@ export function PaymentDrawer({
             <>
               <div className="space-y-3 px-4">
                 <div className="rounded-2xl bg-primary/10 p-5 text-center ring-1 ring-primary/30">
-                  <p className="text-xs font-medium uppercase tracking-wide text-primary/80">Your stake</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-primary/80">Your deposit</p>
                   <p className="mt-1 font-mono text-4xl font-semibold text-primary tabular">
                     {challenge ? formatMoney(challenge.stakeCents) : ""}
                   </p>
@@ -204,7 +204,7 @@ export function PaymentDrawer({
               <DrawerFooter>
                 <Button size="xl" onClick={placeDemoStake} disabled={loading}>
                   {loading ? <Loader2 className="animate-spin" /> : <CreditCard />}
-                  Lock in my demo stake
+                  Make my demo deposit
                 </Button>
               </DrawerFooter>
             </>

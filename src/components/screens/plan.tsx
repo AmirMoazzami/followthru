@@ -396,11 +396,11 @@ function Todos() {
             ))}
             {betTasks.map(({ bet, task }) => (
               <li key={task.id}>
-                <Link href={`/bets/${bet.id}`} className="flex items-center gap-3 rounded-xl bg-primary/5 px-3 py-2.5 ring-1 ring-primary/25">
+                <Link href={`/goals/${bet.id}`} className="flex items-center gap-3 rounded-xl bg-primary/5 px-3 py-2.5 ring-1 ring-primary/25">
                   <TaskStatusIcon status={task.status} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{task.title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">Bet deadline {task.dueLabel} · {bet.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">Goal deadline {task.dueLabel} · {bet.title}</span>
                   </span>
                 </Link>
               </li>

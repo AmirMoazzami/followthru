@@ -76,9 +76,18 @@ export async function bootstrapNativeShell(onBack: () => void) {
   }
 }
 
+async function allowLocalAlarms(): Promise<boolean> {
+  const { LocalNotifications } = await import("@capacitor/local-notifications");
+  let permission = await LocalNotifications.checkPermissions();
+  if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
+  return permission.display === "granted";
+}
+
+/** Asks to show notifications. iPhones also register for push; Android rings from on-device alarms only. */
 export async function registerPush(): Promise<"granted" | "denied" | "unavailable"> {
   if (!isNative()) return "unavailable";
   try {
+    if (nativePlatform() === "android") return (await allowLocalAlarms()) ? "granted" : "denied";
     const { PushNotifications } = await import("@capacitor/push-notifications");
     let permission = await PushNotifications.checkPermissions();
     if (permission.receive === "prompt" || permission.receive === "prompt-with-rationale") {
@@ -97,7 +106,7 @@ export async function registerPush(): Promise<"granted" | "denied" | "unavailabl
     await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
       const data = notification.data as { challengeId?: string; kind?: string } | undefined;
       const fallback = data?.kind?.startsWith("todo_") ? "/plan" : "/inbox";
-      window.location.href = data?.challengeId ? `/bets/${data.challengeId}` : fallback;
+      window.location.href = data?.challengeId ? `/goals/${data.challengeId}` : fallback;
     });
     await PushNotifications.register();
     return "granted";
@@ -128,9 +137,7 @@ async function replaceAlarms(challenges: ChallengeView[], todos: TodoView[]): Pr
       await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
     }
     if (!remindersEnabled()) return 0;
-    let permission = await LocalNotifications.checkPermissions();
-    if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
-    if (permission.display !== "granted") return 0;
+    if (!(await allowLocalAlarms())) return 0;
     if (nativePlatform() === "android") {
       await LocalNotifications.createChannel({
         id: "followthru-alarms",
@@ -158,7 +165,7 @@ async function replaceAlarms(challenges: ChallengeView[], todos: TodoView[]): Pr
           notifications.push({
             id: id++,
             title: t.kind === "coach" ? "Coach check-in due soon" : `${t.title}: due ${t.dueLabel}`,
-            body: `${formatMoney(c.atStakeCents)} on the line. Check in on time.`,
+            body: `${formatMoney(c.atStakeCents)} of your deposit is at risk. Check in on time.`,
             schedule: { at: new Date(at), allowWhileIdle: true },
             channelId: "followthru-alarms",
             extra: { challengeId: c.id },
@@ -191,9 +198,7 @@ export async function sendTestAlarm(): Promise<boolean> {
   if (!isNative()) return false;
   try {
     const { LocalNotifications } = await import("@capacitor/local-notifications");
-    let permission = await LocalNotifications.checkPermissions();
-    if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
-    if (permission.display !== "granted") return false;
+    if (!(await allowLocalAlarms())) return false;
     await LocalNotifications.schedule({
       notifications: [
         {
