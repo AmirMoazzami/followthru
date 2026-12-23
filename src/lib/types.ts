@@ -207,6 +207,15 @@ export interface DayStartResult {
   goal: { title: string; dueLabel: string; atStakeCents: number } | null;
 }
 
+export interface AffirmationView {
+  id: string;
+  body: string;
+  /** How many times a day, 0 for no goal. */
+  dailyGoal: number;
+  today: number;
+  total: number;
+}
+
 export interface MemoryView {
   id: string;
   /** A note the user wrote, a fact worth keeping, or something the coach checks back on. */

@@ -35,6 +35,10 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
 - Demo goals can jump the clock from the goal screen. Real goals cannot.
 
+## Affirmations
+
+`/affirmations` (linked from Today) is a tap counter: write an affirmation, say it, tap anywhere on the big card to count up, or take one back. Each has an optional daily goal, a count for today and an all-time count. Taps are kept on the device until the server has them, so they survive being offline or closing the app.
+
 ## Plan, journal and memory
 
 `/plan` holds to-dos, a journal and notes. No money is attached to any of them.

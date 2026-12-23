@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChallengeCard, PendingCard, ResultCard } from "@/components/app/challenge-card";
 import { PageHeader, SectionTitle } from "@/components/app/bits";
+import { AffirmationCard } from "@/components/app/affirmation-card";
 import { DayCard } from "@/components/app/day-card";
 import { DayCounter } from "@/components/app/day-counter";
 import { errorMessage } from "@/lib/client/api";
@@ -106,6 +107,8 @@ export function TodayScreen() {
       <Link href="/plan" className="block rounded-2xl" aria-label="Open your plan">
         <DayCounter />
       </Link>
+
+      <AffirmationCard />
 
       {data && active.length === 0 && pending.length === 0 && (
         <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-primary/20 via-card to-card p-6 ring-1 ring-primary/25">
