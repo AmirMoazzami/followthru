@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
-// Demo accounts are limited to 10 an hour per address, and the other tests use them all.
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "192.0.2.6" } });
+// Demo accounts are limited to 10 an hour per address, so every run of a test gets its own.
+test.beforeEach(({ context }, { testId, repeatEachIndex }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `${testId}-${repeatEachIndex}` }));
 
 const isPng = (bytes: Uint8Array | number[]) => [...bytes.slice(1, 4)].map((b) => String.fromCharCode(b)).join("") === "PNG";
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -99,7 +99,9 @@ test("win a goal, share the card, turn the public page on, and off again", async
   await expect(stranger.getByText("No wins yet.")).toBeVisible();
   await expect(stranger.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   const html = await (await stranger.request.get(link)).text();
-  for (const secret of ["Run every morning", "keep up with my kids", "demo.followthru", "12300", "$123"]) expect(html).not.toContain(secret);
+  for (const secret of ["Run every morning", "keep up with my kids", "demo.followthru", "stakeCents"]) expect(html).not.toContain(secret);
+  // Only in what people see: Next.js numbers the parts of a page "$123" in its own code.
+  expect(await stranger.locator("body").innerText()).not.toContain("$");
   expect(await fits(stranger)).toBe(true);
 
   await toggle.click();

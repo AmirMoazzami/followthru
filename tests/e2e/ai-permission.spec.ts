@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// Its own address: the other tests together already use up the hourly limit on demo accounts.
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "192.0.2.3" } });
+// Demo accounts are limited to 10 an hour per address, so every run of a test gets its own.
+test.beforeEach(({ context }, { testId, repeatEachIndex }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `${testId}-${repeatEachIndex}` }));
 
 // The test server has no AI key, so the answers about it are filled in here. What the server does with them is in tests/unit/ai.test.ts.
 test("asks before anything goes to Google's AI, and the answer can be changed", async ({ page }) => {

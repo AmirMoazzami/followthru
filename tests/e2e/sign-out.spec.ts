@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-// Demo accounts are limited to 10 an hour per address, and the other tests use them all.
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "192.0.2.4" } });
+// Demo accounts are limited to 10 an hour per address, so every run of a test gets its own.
+test.beforeEach(({ context }, { testId, repeatEachIndex }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `${testId}-${repeatEachIndex}` }));
 
 test("signing out clears the account, so the next one starts fresh", async ({ page }) => {
   await page.goto("/");

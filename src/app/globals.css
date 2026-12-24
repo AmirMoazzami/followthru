@@ -107,15 +107,18 @@
 /* The colors people can pick from Word Keeper on. The same values are in src/lib/reputation.ts. */
 [data-theme="tide"] {
   --primary: #6cc7ff;
-  --ring: rgb(108 199 255 / 55%);
+  --primary-ink: #075985;
+  --ring: rgb(7 89 133 / 45%);
 }
 [data-theme="orchid"] {
   --primary: #cfa6ff;
-  --ring: rgb(207 166 255 / 55%);
+  --primary-ink: #6b21a8;
+  --ring: rgb(107 33 168 / 45%);
 }
 [data-theme="rose"] {
   --primary: #ff9fc6;
-  --ring: rgb(255 159 198 / 55%);
+  --primary-ink: #9d174d;
+  --ring: rgb(157 23 77 / 45%);
 }
 
 @layer base {

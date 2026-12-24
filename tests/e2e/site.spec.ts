@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ extraHTTPHeaders: { "x-forwarded-for": "192.0.2.5" } });
+// Demo accounts are limited to 10 an hour per address, so every run of a test gets its own.
+test.beforeEach(({ context }, { testId, repeatEachIndex }) => context.setExtraHTTPHeaders({ "x-forwarded-for": `${testId}-${repeatEachIndex}` }));
 
 test("the site explains the rules without an account, and the app has a menu that fits the screen", async ({ page, isMobile }) => {
   await page.goto("/");

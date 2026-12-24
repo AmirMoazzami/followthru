@@ -32,6 +32,7 @@ function draw(win: Win, profile: ProfileView): Promise<Blob> {
     practice: win.practice,
     score: same ? { won: profile.score.won, lost: profile.score.lost, rank: rankFor(profile.score).name } : null,
     accent: themeById(profile.theme).color,
+    ink: themeById(profile.theme).ink,
     gold: same && hasPerk(profile.score, "gold"),
   });
 }

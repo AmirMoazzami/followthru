@@ -33,7 +33,7 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 - **Do Not Disturb access (Android):** silences the phone during focus time, only after the user turns it on.
 - **Payments:** deposits are real money charged through Stripe, not digital goods. Say so in the review notes, with the rules and the charity split. Either store may treat this as real-money gaming, so have the wording checked by a lawyer first.
 - **Ranks and perks:** earned by finishing goals, never by the size of a deposit. They unlock colors, a coach who mentions past wins and one more free missed day on longer goals. No cash, no prizes, nothing to redeem.
-- **Content others can see:** yes, an optional public page, off by default. It shows a name the user picks, their rank and score, and the goals they choose with the reason they wrote. There is no search, feed, comment or message. Both stores want a way to report such content: the page shows "Report this page" as soon as `SUPPORT_EMAIL` is set.
+- **Content others can see:** yes, an optional public page, off by default. It shows a name the user picks, their rank and score, and the goals they choose with the reason they wrote. There is no search, feed, comment or message. Both stores want a way to report such content: the page has "Report this page", which writes to `SUPPORT_EMAIL`.
 - **Taking a page down:** `update profiles set public = false, slug = null, display_name = '' where slug = '<end of the link>';`
 - **Reviewer account:** an email account with a sample goal, or leave demo sign-in on.
 

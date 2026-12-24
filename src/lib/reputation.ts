@@ -105,10 +105,10 @@ export function keptPercent({ onTime, due }: Pick<Score, "onTime" | "due">): num
 }
 
 export const THEMES = [
-  { id: "volt", name: "Volt", color: "#c6f135" },
-  { id: "tide", name: "Tide", color: "#6cc7ff" },
-  { id: "orchid", name: "Orchid", color: "#cfa6ff" },
-  { id: "rose", name: "Rose", color: "#ff9fc6" },
+  { id: "volt", name: "Volt", color: "#c6f135", ink: "#456f0a" },
+  { id: "tide", name: "Tide", color: "#6cc7ff", ink: "#075985" },
+  { id: "orchid", name: "Orchid", color: "#cfa6ff", ink: "#6b21a8" },
+  { id: "rose", name: "Rose", color: "#ff9fc6", ink: "#9d174d" },
 ] as const;
 
 export type ThemeId = (typeof THEMES)[number]["id"];

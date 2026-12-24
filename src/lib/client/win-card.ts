@@ -18,7 +18,10 @@ export interface WinCard {
   practice: boolean;
   /** Left out when the score isn't about the same kind of goals as this one. */
   score: { won: number; lost: number; rank: string } | null;
+  /** The theme's color, for the glow. */
   accent: string;
+  /** Its dark shade, for text: the bright one can't be read on a light card. */
+  ink: string;
   gold: boolean;
 }
 
@@ -26,9 +29,10 @@ export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1350;
 const PAD = 88;
 const INNER = CARD_WIDTH - PAD * 2;
-const GOLD = "#f2c969";
-const TEXT = "#f5f5f5";
-const MUTED = "#a3a3ab";
+const GOLD = "#e3ac2f";
+const GOLD_INK = "#7d5600";
+const TEXT = "#16181a";
+const MUTED = "#5b6066";
 
 const isRtl = (text: string) => /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(text);
 
@@ -90,6 +94,7 @@ export async function drawWinCard(card: WinCard): Promise<Blob> {
   const family = getComputedStyle(document.body).fontFamily || "sans-serif";
   await document.fonts.ready.catch(() => undefined);
   const accent = card.gold ? GOLD : card.accent;
+  const ink = card.gold ? GOLD_INK : card.ink;
   const measure = (s: string) => ctx.measureText(s).width;
   const font = (weight: number, size: number) => (ctx.font = `${weight} ${size}px ${family}`);
   const write = (text: string, y: number, color: string, side: "start" | "end" = "start") => {
@@ -101,10 +106,10 @@ export async function drawWinCard(card: WinCard): Promise<Blob> {
     ctx.fillText(text, left ? PAD : CARD_WIDTH - PAD, y);
   };
 
-  ctx.fillStyle = "#0a0a0b";
+  ctx.fillStyle = "#f6f7f3";
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   const glow = ctx.createRadialGradient(CARD_WIDTH / 2, -120, 0, CARD_WIDTH / 2, -120, 1000);
-  glow.addColorStop(0, `${accent}38`);
+  glow.addColorStop(0, `${accent}73`);
   glow.addColorStop(1, `${accent}00`);
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
@@ -129,7 +134,7 @@ export async function drawWinCard(card: WinCard): Promise<Blob> {
 
   ctx.textBaseline = "alphabetic";
   font(800, 104);
-  write("I told you so.", 312, accent);
+  write("I told you so.", 312, ink);
 
   // The reason gets the room between the headline and the result, as large as it fits.
   // Without a score line, everything below the reason moves down to where that line would be.
@@ -156,13 +161,13 @@ export async function drawWinCard(card: WinCard): Promise<Blob> {
   }
 
   font(700, 42);
-  write("You, day 1", 958 + drop, accent);
+  write("You, day 1", 958 + drop, ink);
   const signed = measure("You, day 1");
   font(400, 34);
   ctx.fillStyle = MUTED;
   ctx.fillText(card.signedOn, PAD + signed + 24, 957 + drop);
 
-  ctx.fillStyle = "rgb(255 255 255 / 14%)";
+  ctx.fillStyle = "rgb(20 24 16 / 14%)";
   ctx.fillRect(PAD, 1006 + drop, INNER, 2);
 
   font(700, 44);
@@ -172,7 +177,7 @@ export async function drawWinCard(card: WinCard): Promise<Blob> {
 
   if (card.score) {
     font(700, 44);
-    write(card.score.rank, 1246, accent);
+    write(card.score.rank, 1246, ink);
     font(800, 72);
     const result = `${card.score.won} : ${card.score.lost}`;
     write(result, 1252, TEXT, "end");

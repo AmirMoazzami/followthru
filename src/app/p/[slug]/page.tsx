@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { io } from "next/cache";
 import { notFound } from "next/navigation";
 import { Suspense, cache } from "react";
 import { SectionTitle } from "@/components/app/bits";
@@ -13,7 +14,10 @@ import { rankFor } from "@/lib/reputation";
 import { publicProfile } from "@/lib/server/profile";
 
 // Read on every visit, never cached: a page that was turned off has to be gone at once.
-const load = cache(async (slug: string) => (await publicProfile(slug)) ?? notFound());
+const load = cache(async (slug: string) => {
+  await io();
+  return (await publicProfile(slug)) ?? notFound();
+});
 
 export async function generateMetadata({ params }: PageProps<"/p/[slug]">): Promise<Metadata> {
   const { name, score } = await load((await params).slug);
