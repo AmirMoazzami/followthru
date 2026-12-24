@@ -34,7 +34,8 @@ export async function listAffirmations(userId: string, date: string): Promise<Af
     `select a.id, a.body, a.daily_goal as "dailyGoal",
             coalesce(sum(c.count) filter (where c.local_date = $2), 0)::int as today,
             coalesce(sum(c.count), 0)::int as total,
-            max(c.last_batch) filter (where c.local_date = $2) as batch
+            array(select b.batch from affirmation_batches b
+                   where b.affirmation_id = a.id and b.local_date = $2 order by b.counted_at desc limit 20) as batches
        from affirmations a left join affirmation_counts c on c.affirmation_id = a.id
       where a.user_id = $1 group by a.id order by a.created_at, a.id`,
     [userId, date],
@@ -65,12 +66,18 @@ export async function deleteAffirmation(userId: string, id: string): Promise<voi
   if (rows.length === 0) throw new HttpError(404, "Affirmation not found.");
 }
 
-/** Adds taps to a day, or takes them back. A day never goes below zero. */
+/** Adds taps to a day, or takes them back. The same batch counts once. A day never goes below zero. */
 export async function countAffirmation(userId: string, id: string, { date, delta, batch }: z.infer<typeof countInput>): Promise<void> {
   const [mine] = await sql("select 1 from affirmations where id = $1 and user_id = $2", [id, userId]);
   if (!mine) throw new HttpError(404, "Affirmation not found.");
   await sql(
-    `insert into affirmation_counts as c (affirmation_id, local_date, count, last_batch) values ($1, $2, greatest($3::int, 0), $4)
+    // last_batch is still checked and written for the server this one replaces: both run for a moment during a deploy.
+    `with added as (
+       insert into affirmation_batches (affirmation_id, local_date, batch) values ($1, $2, $4) on conflict do nothing
+       returning affirmation_id, local_date, batch
+     )
+     insert into affirmation_counts as c (affirmation_id, local_date, count, last_batch)
+     select affirmation_id, local_date, greatest($3::int, 0), batch from added
      on conflict (affirmation_id, local_date) do update
        set count = greatest(c.count + $3::int, 0), last_batch = $4
        where c.last_batch is distinct from $4`,
