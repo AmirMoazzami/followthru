@@ -15,5 +15,5 @@ export const POST = route(async (request) => {
   const { user } = await requireAuth(request);
   await rateLimit(`plan:${user.id}`, 20, 3600);
   const body = await readJson(request, schema);
-  return Response.json(await suggestPlan(body));
+  return Response.json(await suggestPlan(user.id, body));
 });

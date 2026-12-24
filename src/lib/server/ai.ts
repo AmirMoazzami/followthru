@@ -1,7 +1,9 @@
 import "server-only";
 import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
 import { z } from "zod";
-import { coachProvider, serverConfig } from "./config";
+import type { CoachProvider } from "@/lib/types";
+import { coachFor } from "./ai-choice";
+import { serverConfig } from "./config";
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -103,8 +105,7 @@ async function callAnthropic(system: string, turns: ChatTurn[], maxTokens: numbe
     .trim();
 }
 
-async function call(system: string, turns: ChatTurn[], maxTokens: number, schema?: JsonSchema): Promise<string | null> {
-  const provider = coachProvider();
+async function call(provider: CoachProvider, system: string, turns: ChatTurn[], maxTokens: number, schema?: JsonSchema): Promise<string | null> {
   if (provider === "builtin") return null;
   if (provider === "gemini") return callGemini(system, turns, maxTokens, schema);
   if (provider === "aws") return callAws(system, turns, maxTokens, schema);
@@ -112,28 +113,30 @@ async function call(system: string, turns: ChatTurn[], maxTokens: number, schema
   return provider === "openai" ? callOpenAI(full, turns, maxTokens) : callAnthropic(full, turns, maxTokens);
 }
 
-function logFailure(error: unknown) {
-  console.error(`[ai] ${coachProvider()} call failed: ${error instanceof Error ? error.message.slice(0, 300) : "unknown"}`);
-}
-
-/** Null when no AI is set up or the call failed, so every caller keeps a built-in answer. */
-export async function askModel(system: string, turns: ChatTurn[], maxTokens: number): Promise<string | null> {
+/**
+ * The only way out to an AI. It looks up whether this person said yes, every time, so no caller can
+ * forget to. Null when they didn't, when no AI is set up or when it failed: every caller keeps a built-in answer.
+ */
+async function ask<T>(userId: string, read: (provider: CoachProvider) => Promise<T | null>): Promise<T | null> {
+  let provider: CoachProvider | null = null;
   try {
-    return (await call(system, turns, maxTokens)) || null;
+    provider = await coachFor(userId);
+    return await read(provider);
   } catch (error) {
-    logFailure(error);
+    console.error(`[ai] ${provider ? `${provider} call` : "permission check"} failed: ${error instanceof Error ? error.message.slice(0, 300) : "unknown"}`);
     return null;
   }
 }
 
-export async function askJson<T>(system: string, turns: ChatTurn[], maxTokens: number, schema: z.ZodType<T>): Promise<T | null> {
-  try {
+export function askModel(userId: string, system: string, turns: ChatTurn[], maxTokens: number): Promise<string | null> {
+  return ask(userId, async (provider) => (await call(provider, system, turns, maxTokens)) || null);
+}
+
+export function askJson<T>(userId: string, system: string, turns: ChatTurn[], maxTokens: number, schema: z.ZodType<T>): Promise<T | null> {
+  return ask(userId, async (provider) => {
     const json = z.toJSONSchema(schema) as JsonSchema;
     delete json.$schema;
-    const text = await call(system, turns, maxTokens, json);
+    const text = await call(provider, system, turns, maxTokens, json);
     return text ? schema.parse(JSON.parse(text.replace(/^```(?:json)?|```$/gm, "").trim())) : null;
-  } catch (error) {
-    logFailure(error);
-    return null;
-  }
+  });
 }

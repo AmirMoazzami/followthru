@@ -25,6 +25,8 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 ## Answers
 
 - **Data collected:** email, name, photo (Google sign-in), app content (goals, journal, notes, focus time and distractions, chat), purchase history, voice (used to make text, not stored). Linked to the user, used to run the app, not for ads or tracking.
+- **Third-party AI (App Store 5.1.2):** Google Gemini, for the coach and planner. The app asks on first use, names Google and lists what is sent. Nothing is sent before a yes, and Settings turns it off.
+- **Age:** Google only allows Gemini for people 18 and older, so rate the app 18+ in both stores.
 - **Encrypted in transit:** yes. **Deletion:** yes, in the app.
 - **Exact alarms (Google Play, `USE_EXACT_ALARM`):** deadlines, the morning alarm and check-ins ring at times the user sets. Google limits this permission to alarm and calendar apps, so expect a question.
 - **Do Not Disturb access (Android):** silences the phone during focus time, only after the user turns it on.

@@ -22,7 +22,9 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "The coach",
     body: [
-      "The coach is an AI model, Google Gemini. To answer you and to plan your day, it is sent your goals, plan, focus time and no-go list, recent journal entries, notes and chat. It can be wrong, and it is not medical, mental health or financial advice.",
+      "The coach and planner can use an AI model, Google Gemini. We ask you first, and nothing goes to it unless you allow it. You can change your answer in Settings at any time. If you say no, you get simpler built-in answers.",
+      "If you allow it, Google is sent your first name, goals and deposit amounts, plan, focus time and no-go list, recent journal entries and mood, notes, and what you write or say to the coach and planner. Google doesn't use it to improve its products, and keeps a copy for a limited time to check for misuse. Your email address and card details are not sent.",
+      "The AI is only for people 18 and older. It can be wrong, and it is not medical, mental health or financial advice.",
     ],
   },
   {
@@ -32,7 +34,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Who else handles it",
     body: [
-      "Amazon Web Services (sign-in, storage and speech), Google (the coach's AI, and sign-in and calendar if you use them), Stripe (payments) and Apple (notifications on iPhone). There are no ads or ad trackers in the app, and we don't sell your data.",
+      "Amazon Web Services (sign-in, storage and speech), Google (the coach's AI if you allow it, and sign-in and calendar if you use them), Stripe (payments) and Apple (notifications on iPhone). There are no ads or ad trackers in the app, and we don't sell your data.",
     ],
   },
   {

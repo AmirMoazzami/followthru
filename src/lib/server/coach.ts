@@ -9,6 +9,8 @@ import { coachProvider } from "./config";
 import { saidDistractions } from "@/lib/distractions";
 
 export interface CoachContext {
+  /** Whose words these are. The AI is only asked if they allowed it. */
+  userId: string;
   userName: string;
   timezone: string;
   challenges: ChallengeView[];
@@ -146,7 +148,7 @@ export async function coachReply(
     mode === "checkin" ? "\n\nThis message is the user's daily check-in. Respond with the check-in format." : ""
   }`;
   const turns = normalizeHistory([...history.slice(-12), { role: "user", content: message }]);
-  const answer = await askJson(system, turns, 1500, replySchema);
+  const answer = await askJson(ctx.userId, system, turns, 1500, replySchema);
   // Nothing said in a crisis turns into an automatic follow-up.
   const crisis = CRISIS.test(message);
   if (answer?.reply) {
@@ -194,6 +196,7 @@ export interface DayStats {
 export async function coachFeedback(ctx: CoachContext, stats: DayStats): Promise<{ text: string; provider: CoachProvider }> {
   const system = `${SYSTEM_PROMPT}\n\nContext:\n${describeContext(ctx)}`;
   const text = await askModel(
+    ctx.userId,
     system,
     [
       {
@@ -230,6 +233,7 @@ export function builtinFeedback(ctx: CoachContext, stats: DayStats): string {
 /** The morning warning: what to stay clear of today, before it happens. */
 export async function coachWarning(ctx: CoachContext): Promise<string> {
   const text = await askModel(
+    ctx.userId,
     `${SYSTEM_PROMPT}\n\nContext:\n${describeContext(ctx)}`,
     [
       {
@@ -373,13 +377,13 @@ export interface PlanSuggestion {
   provider: CoachProvider;
 }
 
-export async function suggestPlan(input: { goal: string; why: string; category: string }): Promise<PlanSuggestion> {
+export async function suggestPlan(userId: string, input: { goal: string; why: string; category: string }): Promise<PlanSuggestion> {
   const system = `You design daily commitment plans for FollowThru, an app where users make a deposit and get it back when they follow through.
 Return ONLY JSON like {"tasks":[{"title":"Run 3 km","time":"07:30"}],"tip":"One sentence of advice."}
 Rules: 1 to 3 tasks. Each task is one concrete, checkable daily action (max 6 words) with a realistic deadline time in 24h HH:MM.
 Make tasks hard enough to matter but doable every single day. The tip is one sentence on how to make it stick.`;
   const user = `Goal: ${input.goal}\nWhy: ${input.why || "not given"}\nCategory: ${input.category}`;
-  const text = await askModel(system, [{ role: "user", content: user }], 1000);
+  const text = await askModel(userId, system, [{ role: "user", content: user }], 1000);
   if (text) {
     try {
       const parsed = planSchema.parse(JSON.parse(text.replace(/^```(?:json)?|```$/gm, "").trim()));

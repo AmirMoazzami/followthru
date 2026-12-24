@@ -55,7 +55,8 @@ export async function deleteAccount(user: User, input: z.infer<typeof deleteAcco
     await q("update ledger set note = '' where user_id = $1", [user.id]);
     await q(
       `update users set email = id || '@deleted.invalid', name = 'Deleted account', avatar_url = null, provider = 'deleted', timezone = 'UTC',
-              google_sub = null, cognito_sub = null, stripe_customer_id = null, stripe_payment_method_id = null where id = $1`,
+              google_sub = null, cognito_sub = null, stripe_customer_id = null, stripe_payment_method_id = null,
+              ai_choice = null, ai_choice_at = null where id = $1`,
       [user.id],
     );
     return { customer: row?.stripe_customer_id, kept: true };

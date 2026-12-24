@@ -14,6 +14,7 @@ export interface UserView {
   paymentsLive: boolean;
   hasSavedCard: boolean;
   isAdmin: boolean;
+  ai: AiState;
 }
 
 export interface UserStats {
@@ -288,6 +289,9 @@ export interface JournalEntryView {
 
 /** "aws" is Claude running in our own AWS account. */
 export type CoachProvider = "gemini" | "aws" | "openai" | "anthropic" | "builtin";
+
+/** Whether someone lets the coach's AI read what they write. "ask" until they answer; "unavailable" when no AI is set up. */
+export type AiState = "unavailable" | "ask" | "on" | "off";
 
 export interface PublicConfig {
   appName: string;

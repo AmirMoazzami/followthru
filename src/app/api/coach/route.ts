@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { coachFor } from "@/lib/server/ai-choice";
 import { requireAuth } from "@/lib/server/auth";
 import { coachHistory, handleCoachMessage } from "@/lib/server/coach-chat";
-import { coachProvider } from "@/lib/server/config";
 import { readJson, route } from "@/lib/server/http";
 
 export const GET = route(async (request) => {
   const { user } = await requireAuth(request);
-  return Response.json({ messages: await coachHistory(user.id), provider: coachProvider() });
+  const [messages, provider] = await Promise.all([coachHistory(user.id), coachFor(user.id)]);
+  return Response.json({ messages, provider });
 });
 
 const schema = z.object({

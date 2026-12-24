@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { mutate } from "swr";
 import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus } from "lucide-react";
 import { cn } from "cn";
+import { AiPermission } from "@/components/app/ai-permission";
 import { act, refreshDay, useCheckInPrompts } from "@/components/app/check-ins";
 import { beginDay } from "@/components/app/day-card";
 import { TalkButton } from "@/components/app/talk";
@@ -146,6 +147,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-glow">
+      <AiPermission />
       <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col lg:border-x lg:border-border/60">
         <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 pt-safe backdrop-blur-xl">
           <div className="flex h-14 items-center justify-between px-4">

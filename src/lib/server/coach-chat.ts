@@ -3,7 +3,7 @@ import type { CoachMessageView } from "@/lib/types";
 import { buildView, coachCheckIn, loadLiveBundles } from "./challenges";
 import type { ChatTurn } from "./ai";
 import { coachFeedback, coachReply, coachWarning, type CoachContext } from "./coach";
-import { coachProvider } from "./config";
+import { coachFor } from "./ai-choice";
 import { local, type Person } from "./day-settings";
 import { iso, sql } from "./db";
 import { focusToday, logSaid, noGoFacts, noGoList } from "./focus";
@@ -67,6 +67,7 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
     `What you remember about them:\n${describeMemories(memories)}`,
   ].join("\n");
   const ctx: CoachContext = {
+    userId: user.id,
     userName: user.name,
     timezone: user.timezone,
     challenges: bundles.map((b) => buildView(b, now)),
@@ -114,7 +115,7 @@ export async function handleCoachMessage(
 ) {
   await rateLimit(
     `coach:${user.id}`,
-    coachProvider() === "builtin" ? 300 : 60,
+    (await coachFor(user.id)) === "builtin" ? 300 : 60,
     86_400,
     "You've talked to your coach a lot today. Go do the work and come back tomorrow.",
   );

@@ -1,5 +1,6 @@
 import "server-only";
 import { IANAZone } from "luxon";
+import { aiState } from "./ai-choice";
 import { serverConfig, stripeEnabled } from "./config";
 import { iso, sql, transaction } from "./db";
 import { HttpError, isHttps } from "./http";
@@ -22,6 +23,7 @@ export interface User {
   stripePaymentMethodId: string | null;
   timezone: string;
   createdAt: string;
+  aiChoice: string | null;
 }
 
 export interface AuthContext {
@@ -42,6 +44,7 @@ type UserRow = {
   stripe_payment_method_id: string | null;
   timezone: string;
   created_at: unknown;
+  ai_choice: string | null;
 };
 
 export function mapUser(row: UserRow): User {
@@ -56,6 +59,7 @@ export function mapUser(row: UserRow): User {
     stripePaymentMethodId: row.stripe_payment_method_id,
     timezone: row.timezone,
     createdAt: iso(row.created_at) ?? new Date().toISOString(),
+    aiChoice: row.ai_choice,
   };
 }
 
@@ -71,6 +75,7 @@ export function userView(user: User): UserView {
     paymentsLive: user.provider !== "demo" && stripeEnabled(),
     hasSavedCard: user.stripePaymentMethodId !== null,
     isAdmin: user.provider !== "demo" && serverConfig.adminEmails().includes(user.email.toLowerCase()),
+    ai: aiState(user.aiChoice),
   };
 }
 

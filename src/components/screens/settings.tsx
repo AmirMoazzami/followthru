@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { AiSettings } from "@/components/app/ai-permission";
 import { PageHeader, SectionTitle, Stat } from "@/components/app/bits";
 import { DeleteAccount } from "@/components/app/delete-account";
 import { CalendarSettings, DaySettings } from "@/components/app/day-settings";
@@ -76,6 +77,7 @@ export function SettingsScreen() {
 
       <DaySettings />
       <CalendarSettings />
+      <AiSettings />
 
       <section>
         <SectionTitle>Alarms</SectionTitle>

@@ -64,11 +64,13 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 
 Scheduling rules are in `src/lib/planner.ts`, the day in `src/lib/server/todos.ts` and `day.ts`, and talking in `src/lib/server/talk.ts`. Without AI, `src/lib/talk.ts` still understands plain requests.
 
-The coach sees goals, today's to-dos, the last three days of journal entries and the notes. With an AI provider on, that text is sent to it. It gives feedback every evening and on request. It is not a therapist: it doesn't diagnose, and crisis language always gets the 988 answer.
+The coach sees goals, today's to-dos, the last three days of journal entries and the notes. With an AI provider on, that text is sent to it, but only for people who allowed it. It gives feedback every evening and on request. It is not a therapist: it doesn't diagnose, and crisis language always gets the 988 answer.
 
 ### The coach's AI
 
 Set `GEMINI_API_KEY` to run the coach, the planner and talking on Google Gemini. It is used before every other provider. Use a key from a project with billing: on the free tier Google may use what people write. Online, the key is the secret `followthru/GEMINI_API_KEY`, which `infra/deploy.sh` copies from AdVizion's Google key. The two apps then share one Google bill and one rate limit. To separate them, put a new key in another secret and run `GEMINI_KEY_SOURCE=<that secret> infra/deploy.sh`.
+
+Each person is asked once, on a screen that names the company and what it is sent, before any of their text goes out. Until they allow it, or if they don't, they get the built-in answers. `src/lib/server/ai.ts` checks the saved answer on every call, evening feedback and watch included. A yes only covers the provider it was given for: switch providers and everyone is asked again. If you do, check the wording for it in `src/components/app/ai-permission.tsx`. Google's terms only allow Gemini for people 18 and older.
 
 ### Voice and AI on AWS
 

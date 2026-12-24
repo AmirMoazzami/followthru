@@ -45,7 +45,7 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `ADMIN_EMAILS` | Comma-separated Google account emails | `/admin` stays closed. Demo accounts are never admins. |
 | `AWS_AI_REGION` | `us-west-2` | Turns on voice and Claude with the server's IAM role. Unset, talking is hidden and the built-in rules are used. |
 | `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `CONNECTIONS_KEY` | See "Google Calendar" in `README.md` | Calendar sync shows as not set up. |
-| `GEMINI_API_KEY` | `followthru/GEMINI_API_KEY`, made by `infra/deploy.sh` | The next AI provider that is set is used, or the built-in rules. |
+| `GEMINI_API_KEY` | `followthru/GEMINI_API_KEY`, made by `infra/deploy.sh` | The next AI provider that is set is used, or the built-in rules. Either way people are asked before their text is sent. |
 | `OPENAI_API_KEY` | OpenAI | Built-in coach is used. It still knows the user's bets and deadlines. |
 | `OPENAI_MODEL` | Optional. Default `gpt-5-mini` | Only used when `OPENAI_API_KEY` is set. |
 | `ANTHROPIC_API_KEY` | Anthropic | Used only when OpenAI is unset. |

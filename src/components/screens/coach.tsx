@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardCheck, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { TurnOnAi } from "@/components/app/ai-permission";
 import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -115,6 +116,7 @@ export function CoachScreen() {
             ? "Ask anything. Your coach knows your goals, your day and what you told it."
             : "Ask anything. Your coach works from your goals and deadlines."}
         </p>
+        <TurnOnAi />
       </div>
 
       <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">

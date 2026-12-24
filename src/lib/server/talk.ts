@@ -5,8 +5,8 @@ import { plural, timeInputToMinutes } from "@/lib/format";
 import { readTalk, type TalkAction } from "@/lib/talk";
 import type { TalkResult, TodoView } from "@/lib/types";
 import { askJson } from "./ai";
+import { coachFor } from "./ai-choice";
 import { builtinMemories, crisisReply } from "./coach";
-import { coachProvider } from "./config";
 import { saidDistractions } from "@/lib/distractions";
 import { local, type Person } from "./day-settings";
 import { sql, transaction } from "./db";
@@ -92,7 +92,7 @@ Memory:
 ${describeMemories(memories)}
 
 No-go list (what pulls them off their goals): ${noGo.slice(0, 20).map((n) => n.label).join(", ") || "empty"}.`;
-  const answer = await askJson(system, [{ role: "user", content: input.text }], 4000, answerSchema);
+  const answer = await askJson(user.id, system, [{ role: "user", content: input.text }], 4000, answerSchema);
   if (answer) return { ...answer, days, memories, ai: true };
   const actions: TalkAction[] = readTalk(input.text, { mode: input.mode, ...days, todos: refs.map(({ ref: r, todo }) => ({ ref: r, title: todo.title })) });
   actions.push(...builtinMemories(input.text).map((m) => ({ type: "remember" as const, kind: m.kind, text: m.text })));
@@ -104,7 +104,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 /** Turns what someone said into changes to their plan and memory. Everything it did can be undone for 15 minutes. */
 export async function talk(user: Person & { name: string }, input: z.infer<typeof talkSchema>, now = new Date()): Promise<TalkResult> {
-  await rateLimit(`talk:${user.id}`, coachProvider() === "builtin" ? 500 : 100, 86_400, "That's a lot of talking for one day. Add the rest by hand on the Plan screen.");
+  await rateLimit(`talk:${user.id}`, (await coachFor(user.id)) === "builtin" ? 500 : 100, 86_400, "That's a lot of talking for one day. Add the rest by hand on the Plan screen.");
   if (input.mode === "evening") await createJournalEntry(user, { body: input.text, mood: input.mood }, now);
   const crisis = crisisReply(input.text, user.name);
   if (crisis) return { reply: crisis, changes: [], undoId: null };
