@@ -64,6 +64,11 @@ export type EngineAction =
 
 export const ALL_DAYS_MASK = 127;
 
+/** Late still counts as done. It costs a penalty, not the day. */
+export function countsAsDone(status: DayRowStatus): boolean {
+  return status === "done" || status === "late";
+}
+
 export function splitForfeit(amountCents: number) {
   const platformCents = Math.round((amountCents * PLATFORM_FEE_PERCENT) / 100);
   return { charityCents: amountCents - platformCents, platformCents };

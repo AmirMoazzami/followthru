@@ -15,8 +15,24 @@ const config: CapacitorConfig = {
     includePlugins: [
       "@capacitor/app",
       "@capacitor/browser",
+      // Android's web view has no share sheet. The app writes the picture to its cache and opens one.
+      "@capacitor/filesystem",
       "@capacitor/haptics",
       "@capacitor/local-notifications",
+      "@capacitor/share",
+      "@capacitor/splash-screen",
+      "@capacitor/status-bar",
+      "@capgo/capacitor-social-login",
+    ],
+  },
+  // Everything except those two: an iPhone's web view opens the share sheet by itself.
+  ios: {
+    includePlugins: [
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/haptics",
+      "@capacitor/local-notifications",
+      "@capacitor/push-notifications",
       "@capacitor/splash-screen",
       "@capacitor/status-bar",
       "@capgo/capacitor-social-login",

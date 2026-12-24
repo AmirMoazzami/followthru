@@ -56,6 +56,13 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: "Ranks and your public page",
+    body: [
+      "Your rank comes from the promises you keep, never from how much you deposit. Ranks and what they unlock have no cash value and can't be sold, swapped or paid out.",
+      "Your public page is off until you turn it on. Use a name that is yours to use, and don't put anything on it that is hateful, illegal or about someone else. We can switch off a page that breaks this.",
+    ],
+  },
+  {
     title: "Stay safe",
     body: [
       "Don't set a goal that could hurt you or someone else, or that breaks the law. If a goal becomes unsafe, stop, and write to us about your deposit.",

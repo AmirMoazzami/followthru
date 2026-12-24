@@ -14,7 +14,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { PaymentDrawer } from "@/components/app/payment-drawer";
 import { PageHeader } from "@/components/app/bits";
 import { api, errorMessage } from "@/lib/client/api";
-import { useMe } from "@/lib/client/hooks";
+import { useMe, useProfile } from "@/lib/client/hooks";
+import { EXTRA_LIFELINES, EXTRA_LIFELINE_MIN_DAYS, hasPerk } from "@/lib/reputation";
 import { localTimezone } from "@/lib/client/native";
 import {
   CATEGORIES,
@@ -116,7 +117,7 @@ export function NewBetWizard() {
   const [customDays, setCustomDays] = useState("");
   const [startOption, setStartOption] = useState<"today" | "tomorrow">("tomorrow");
   const [latePenalty, setLatePenalty] = useState(5);
-  const [lifelines, setLifelines] = useState(1);
+  const [pickedLifelines, setLifelines] = useState(1);
   const [stakeCents, setStakeCents] = useState(10_000);
   const [customStake, setCustomStake] = useState("");
   const [charityId, setCharityId] = useState(DEFAULT_CHARITY_ID);
@@ -134,6 +135,12 @@ export function NewBetWizard() {
   const charity = CHARITIES.find((c) => c.id === charityId) ?? CHARITIES[0];
   const penaltyCents = Math.round((stakeCents * latePenalty) / 100);
   const platformCut = Math.round((stakeCents * PLATFORM_FEE_PERCENT) / 100);
+
+  // The 4th lifeline is earned, and only fits a longer goal.
+  const { data: profile } = useProfile();
+  const earnedLifeline = profile !== undefined && hasPerk(profile.score, "lifeline");
+  const lifelineOptions = earnedLifeline && days >= EXTRA_LIFELINE_MIN_DAYS ? [...LIFELINE_OPTIONS, EXTRA_LIFELINES] : LIFELINE_OPTIONS;
+  const lifelines = Math.min(pickedLifelines, Math.max(...lifelineOptions));
 
   const rule = forfeitRule({ stakeCents, lifelines, forfeitPlan, forfeitSteps, forfeitPct });
 
@@ -454,7 +461,7 @@ export function NewBetWizard() {
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Lifelines</legend>
             <div className="flex gap-2">
-              {LIFELINE_OPTIONS.map((n) => (
+              {lifelineOptions.map((n) => (
                 <Chip key={n} selected={lifelines === n} onClick={() => setLifelines(n)}>
                   {n === 0 ? "None" : n}
                 </Chip>
@@ -462,6 +469,7 @@ export function NewBetWizard() {
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
               Missed days that cost nothing. After that, every miss takes from your deposit the way you choose next.
+              {earnedLifeline && days < EXTRA_LIFELINE_MIN_DAYS && ` You earned a 4th one for goals of ${EXTRA_LIFELINE_MIN_DAYS} days or more.`}
             </p>
           </fieldset>
           <fieldset>

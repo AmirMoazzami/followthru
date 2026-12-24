@@ -12,11 +12,13 @@ import type {
   LedgerEntryView,
   MemoryView,
   NotificationView,
+  ProfileView,
   PublicConfig,
   TodoView,
   UserStats,
   UserView,
 } from "@/lib/types";
+import type { ThemeId } from "@/lib/reputation";
 import { ApiError, fetcher } from "./api";
 
 const noRetryOn401 = {
@@ -32,7 +34,11 @@ export function useConfig() {
 }
 
 export function useMe() {
-  return useSWR<{ user: UserView; stats: UserStats }>("/api/me", fetcher, noRetryOn401);
+  return useSWR<{ user: UserView; stats: UserStats; theme: ThemeId }>("/api/me", fetcher, noRetryOn401);
+}
+
+export function useProfile() {
+  return useSWR<ProfileView>("/api/profile", fetcher, noRetryOn401);
 }
 
 export function useChallenges() {

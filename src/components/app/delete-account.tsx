@@ -39,7 +39,7 @@ export function DeleteAccount({ hasPassword }: { hasPassword: boolean }) {
           <DialogHeader>
             <DialogTitle>Delete your account?</DialogTitle>
             <DialogDescription>
-              Your goals, plan, journal, affirmations, notes and coach chat are deleted for good. Records of real payments are kept
+              Your goals, profile and public page, plan, journal, affirmations, notes and coach chat are deleted for good. Records of real payments are kept
               without your name or email. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
