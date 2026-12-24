@@ -7,8 +7,11 @@ export AWS_PAGER="" AWS_REGION="${AWS_REGION:-us-west-2}"
 domain="${DOMAIN:-followthru.advizion.ai}" zone="${ZONE:-advizion.ai}"
 output() { aws cloudformation describe-stacks --stack-name followthru --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
 secret() { aws secretsmanager describe-secret --secret-id "followthru/$1" --query ARN --output text; }
-# Real deposits are on once infra/stripe-keys.sh has saved the keys.
-stripe() { aws secretsmanager describe-secret --secret-id followthru/STRIPE --query "$1" --output text 2>/dev/null || true; }
+# Real deposits are on once infra/stripe-keys.sh has saved the keys. If AWS can't say whether it has, stop here:
+# going online without the keys would stop refunds.
+stripe=$(aws secretsmanager list-secrets --filters Key=name,Values=followthru/STRIPE \
+  --query "SecretList[?Name=='followthru/STRIPE'].[ARN,LastChangedDate]" --output text)
+read -r stripe_arn stripe_version <<< "$stripe" || true
 tag=$(git rev-parse --short=12 HEAD)
 repo=$(output RepositoryUri)
 
@@ -26,5 +29,5 @@ aws cloudformation deploy --stack-name followthru-site --template-file infra/sit
   "UserPoolId=$(output UserPoolId)" "UserPoolClientId=$(output UserPoolClientId)" \
   "DatabaseUrlArn=$(secret DATABASE_URL)" "CognitoClientSecretArn=$(secret COGNITO_CLIENT_SECRET)" \
   "CronSecretArn=$(secret CRON_SECRET)" "ConnectionsKeyArn=$(secret CONNECTIONS_KEY)" "GeminiKeyArn=$(secret GEMINI_API_KEY)" \
-  "StripeArn=$(stripe ARN)" "StripeVersion=$(stripe LastChangedDate)"
+  "StripeArn=$stripe_arn" "StripeVersion=$stripe_version"
 curl -fsS -o /dev/null -w "https://$domain answered %{http_code}\n" "https://$domain/api/config"
