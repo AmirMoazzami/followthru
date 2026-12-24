@@ -33,7 +33,8 @@ export async function listAffirmations(userId: string, date: string): Promise<Af
   return sql<AffirmationView>(
     `select a.id, a.body, a.daily_goal as "dailyGoal",
             coalesce(sum(c.count) filter (where c.local_date = $2), 0)::int as today,
-            coalesce(sum(c.count), 0)::int as total
+            coalesce(sum(c.count), 0)::int as total,
+            max(c.last_batch) filter (where c.local_date = $2) as batch
        from affirmations a left join affirmation_counts c on c.affirmation_id = a.id
       where a.user_id = $1 group by a.id order by a.created_at, a.id`,
     [userId, date],
