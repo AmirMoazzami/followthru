@@ -43,7 +43,7 @@ async function confirmUntilActive(challengeId: string): Promise<ChallengeView> {
   throw new Error("Your payment is still processing. We'll start your goal as soon as it clears.");
 }
 
-function StripeForm({ challenge, onPaid }: { challenge: ChallengeView; onPaid: (c: ChallengeView) => void }) {
+function StripeForm({ challenge, publishableKeyIsTest, onPaid }: { challenge: ChallengeView; publishableKeyIsTest: boolean; onPaid: (c: ChallengeView) => void }) {
   const stripe = useStripe();
   const elements = useElements();
   const [busy, setBusy] = useState(false);
@@ -72,6 +72,14 @@ function StripeForm({ challenge, onPaid }: { challenge: ChallengeView; onPaid: (
   return (
     <>
       <div className="max-h-[50vh] overflow-y-auto px-4">
+        {publishableKeyIsTest && (
+          <Alert className="mb-3">
+            <FlaskConical />
+            <AlertDescription>
+              Test mode: no real money moves. Use card 4242 4242 4242 4242, any later date and any three digits.
+            </AlertDescription>
+          </Alert>
+        )}
         <PaymentElement options={{ layout: "tabs" }} />
         {error && (
           <Alert variant="destructive" className="mt-3">
@@ -85,7 +93,12 @@ function StripeForm({ challenge, onPaid }: { challenge: ChallengeView; onPaid: (
           Deposit {formatMoney(challenge.stakeCents)}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
-          Payments are processed securely by Stripe. Follow through and it&apos;s refunded to this card.
+          By depositing you agree to the{" "}
+          <a href="/terms" target="_blank" rel="noreferrer" className="underline">
+            terms
+          </a>
+          . Follow through and it&apos;s refunded to this card. Stripe keeps the card so you can start goals from your
+          watch. You can remove it in Settings.
         </p>
       </DrawerFooter>
     </>
@@ -225,7 +238,7 @@ export function PaymentDrawer({
             options &&
             challenge && (
               <Elements stripe={stripeFor(currentIntent.publishableKey)} options={options}>
-                <StripeForm challenge={challenge} onPaid={onPaid} />
+                <StripeForm challenge={challenge} publishableKeyIsTest={currentIntent.publishableKey.startsWith("pk_test_")} onPaid={onPaid} />
               </Elements>
             )
           )}

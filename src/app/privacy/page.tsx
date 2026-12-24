@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Logo } from "@/components/brand";
+import { TextPage } from "@/components/site";
 import { SUPPORT_EMAIL } from "@/lib/catalog";
 
 export const metadata: Metadata = { title: "Privacy" };
@@ -12,7 +11,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
       "Your email and name, your time zone, and, if you sign in with Google, your profile picture.",
       "What you put in the app: goals, tasks, check-ins, to-dos, journal entries, affirmations and their counts, focus time, what distracted you, notes, and your chat with the coach.",
       "The affirmation page you can use without an account keeps everything in your browser. We don't receive it.",
-      "What you deposited, what was refunded and what was forfeited. Card numbers go straight to Stripe. We never see or store them.",
+      "What you deposited, what was refunded and what was forfeited. Card numbers go straight to Stripe. We never see or store them. Stripe keeps your card so you can start goals from your watch, and you can remove it in Settings.",
     ],
   },
   {
@@ -49,24 +48,10 @@ const SECTIONS: { title: string; body: string[] }[] = [
 
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-8 px-5 py-8 pt-safe">
-      <Link href="/" className="inline-block py-2">
-        <Logo />
-      </Link>
-      <h1 className="text-3xl font-semibold tracking-tight">Privacy</h1>
-      {SECTIONS.map((section) => (
-        <section key={section.title} className="space-y-2">
-          <h2 className="text-lg font-semibold">{section.title}</h2>
-          {section.body.map((text) => (
-            <p key={text} className="text-sm leading-relaxed text-muted-foreground">
-              {text}
-            </p>
-          ))}
-        </section>
-      ))}
+    <TextPage title="Privacy" sections={SECTIONS}>
       <p className="text-sm text-muted-foreground">
         FollowThru is made by Advizion.{SUPPORT_EMAIL && <> Questions? Write to <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</>}
       </p>
-    </main>
+    </TextPage>
   );
 }

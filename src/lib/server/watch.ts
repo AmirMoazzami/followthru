@@ -16,7 +16,7 @@ import { iso, sql } from "./db";
 import { HttpError } from "./http";
 import { newId, sha256, sixDigitCode } from "./ids";
 import { notify } from "./notify";
-import { chargeSavedCard } from "./stripe";
+import { chargeSavedCard, hasSavedCard } from "./stripe";
 
 const PAIRING_MINUTES = 10;
 
@@ -163,7 +163,7 @@ export function watchOptions(user: User) {
     charities: CHARITIES.map(({ id, name, cause }) => ({ id, name, cause })),
     currency: "usd",
     platformFeePercent: PLATFORM_FEE_PERCENT,
-    paymentMode: mode === "demo" ? "demo" : user.stripePaymentMethodId ? "saved_card" : "phone",
+    paymentMode: mode === "demo" ? "demo" : hasSavedCard(user) ? "saved_card" : "phone",
   };
 }
 

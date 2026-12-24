@@ -190,7 +190,8 @@ export function FocusScreen() {
         </p>
       )}
       {data && me && (
-        <>
+        <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+          <div className="space-y-6">
           {result && !data.session && (
             <section className="space-y-3 rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/25" role="status" data-testid="focus-result">
               <div className="grid grid-cols-3 gap-2">
@@ -212,8 +213,9 @@ export function FocusScreen() {
               {data.week.lost > 0 ? `, ${hours(data.week.lost)} lost` : ""}.
             </p>
           )}
+          </div>
           <NoGoList />
-        </>
+        </div>
       )}
     </div>
   );

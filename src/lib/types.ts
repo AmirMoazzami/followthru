@@ -299,6 +299,8 @@ export interface PublicConfig {
   googleIosClientId: string | null;
   stripePublishableKey: string | null;
   paymentsLive: boolean;
+  /** Stripe's test mode: the payment form works, but no real money moves. */
+  paymentsTest: boolean;
   emailLoginEnabled: boolean;
   demoLoginEnabled: boolean;
   coachProvider: CoachProvider;

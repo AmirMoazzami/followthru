@@ -22,7 +22,7 @@ export function InboxScreen() {
   }, [data?.unread, mutate]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:mx-auto lg:max-w-2xl">
       <PageHeader
         title="Inbox"
         subtitle={data?.unread ? `${data.unread} unread` : "Deadlines, missed days, penalties and payouts."}

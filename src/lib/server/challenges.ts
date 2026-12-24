@@ -31,7 +31,7 @@ import { missedDayCents } from "@/lib/forfeit";
 import { formatMinutes, formatMoney, plural } from "@/lib/format";
 import type { ChallengeView, LedgerEntryView, UserStats } from "@/lib/types";
 import type { User } from "./auth";
-import { stripeEnabled } from "./config";
+import { stripeEnabled, stripeLive } from "./config";
 import { iso, sql, transaction, type Query } from "./db";
 import { HttpError } from "./http";
 import { newId, newToken } from "./ids";
@@ -49,6 +49,9 @@ export interface Challenge extends EngineChallenge {
   paymentMode: "demo" | "stripe";
   paymentStatus: string;
   stripePaymentIntentId: string | null;
+  /** False for a payment made with Stripe's test keys. */
+  paymentLive: boolean | null;
+  disputeStatus: "open" | "won" | "lost" | null;
   refundedCents: number;
   source: string;
   /** Can't be quit once the deposit is in. Chosen at the start and never changed. */
@@ -87,6 +90,8 @@ function mapChallenge(r: Row): Challenge {
     paymentMode: r.payment_mode === "stripe" ? "stripe" : "demo",
     paymentStatus: String(r.payment_status),
     stripePaymentIntentId: (r.stripe_payment_intent_id as string | null) ?? null,
+    paymentLive: (r.payment_live as boolean | null) ?? null,
+    disputeStatus: (r.dispute_status as Challenge["disputeStatus"]) ?? null,
     forfeitedCents: Number(r.forfeited_cents),
     forfeitPlan: r.forfeit_plan === "steps" || r.forfeit_plan === "daily" ? r.forfeit_plan : "all",
     forfeitSteps: Number(r.forfeit_steps),
@@ -586,6 +591,18 @@ export async function processRefund(challengeId: string): Promise<void> {
   if (!bundle) return;
   const c = bundle.challenge;
   if (c.paymentMode !== "stripe" || c.paymentStatus !== "refund_pending" || !c.stripePaymentIntentId) return;
+  // The bank decides first. If it gave the money back itself, there is nothing left to refund.
+  if (c.disputeStatus === "open") return;
+  if (c.disputeStatus === "lost") {
+    await sql("update challenges set payment_status = 'disputed' where id = $1", [c.id]);
+    return;
+  }
+  if (c.paymentLive !== stripeLive()) {
+    // Test money left over from before the live keys. Never the other way round: that one keeps waiting.
+    if (c.paymentLive === false) await sql("update challenges set payment_status = 'refunded' where id = $1", [c.id]);
+    else console.error(`[refund] ${c.id} was paid for real, but the server has Stripe's test keys`);
+    return;
+  }
   try {
     const refundId = await refundStake(
       { id: c.id, userId: c.userId, stripePaymentIntentId: c.stripePaymentIntentId },

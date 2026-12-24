@@ -69,7 +69,7 @@ export function DaySettings() {
     <section>
       <SectionTitle>Your day</SectionTitle>
       <div className="space-y-5 rounded-2xl bg-card p-4 ring-1 ring-border">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
           {time("day-wake", "Wake up", settings.wakeMinutes, "wakeMinutes")}
           {time("day-evening", "Plan tomorrow", settings.eveningMinutes, "eveningMinutes")}
           {time("day-sleep", "Wind down", settings.sleepMinutes, "sleepMinutes")}

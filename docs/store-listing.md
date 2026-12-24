@@ -8,7 +8,7 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 - **Subtitle (App Store, 30):** Plan, follow through, win back
 - **Short description (Google Play, 80):** Deposit on your goal, plan your day, check in on time, and get your money back.
 - **Category:** Productivity
-- **Privacy policy:** `https://followthru.advizion.ai/privacy` · **Account deletion:** the same page, and in the app under Settings
+- **Privacy policy:** `https://followthru.advizion.ai/privacy` · **Terms:** `https://followthru.advizion.ai/terms` · **Account deletion:** the same page, and in the app under Settings
 
 **Full description**
 

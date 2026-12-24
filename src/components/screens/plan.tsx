@@ -363,9 +363,13 @@ function Todos() {
   };
 
   return (
-    <div className="space-y-6">
-      <AddTodo today={today} onAdded={() => mutate()} />
-      {pending.length > 0 && <BrowserReminders />}
+    <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-6 lg:sticky lg:top-20">
+        <AddTodo today={today} onAdded={() => mutate()} />
+        {pending.length > 0 && <BrowserReminders />}
+      </div>
+
+      <div className="space-y-6">
 
       {!data && !error && <Skeleton className="h-40 w-full rounded-2xl" />}
       {!data && error && (
@@ -431,6 +435,12 @@ function Todos() {
           </ul>
         </section>
       )}
+      {data && pending.length + done.length + betTasks.length === 0 && (
+        <p className="hidden rounded-2xl p-10 text-center text-sm text-muted-foreground ring-1 ring-border lg:block">
+          Nothing planned yet. Type your first to-do on the left and it gets a time.
+        </p>
+      )}
+      </div>
 
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerContent>

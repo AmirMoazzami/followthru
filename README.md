@@ -109,6 +109,22 @@ Every Stripe object is tagged `metadata.app=followthru` and `metadata.category` 
 
 Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET`).
 
+### Turning on real deposits
+
+Until the keys are in, every deposit is sample money. To add them, run this yourself. It asks for the keys without showing them, makes the app's own webhook, and saves everything in Secrets Manager as `followthru/STRIPE`:
+
+```bash
+./infra/stripe-keys.sh   # test keys first, then again with the live ones
+./infra/deploy-site.sh   # the server reads keys when it starts
+```
+
+- **Test mode:** the payment form says so and takes card `4242 4242 4242 4242`. Test customers and payments are kept apart from real ones.
+- **Cards only:** with Apple Pay and Google Pay on top. Other kinds can bounce later or can't be refunded in time.
+- **Refunds:** sent when a goal is finished, and retried every minute until Stripe takes them. They come out of the Stripe balance, so don't pay deposits out to the bank before their goals have ended. Stripe keeps its fee on a refund.
+- **Paid, but nothing to pay for:** a payment for a discarded or already paid goal is refunded by itself.
+- **Needs you:** refunds the bank refused and disputes are listed on `/admin`.
+- **Before live keys:** ask Stripe to confirm in writing that it accepts this kind of deposit, and have a lawyer read `/terms`.
+
 | Variable | What it does |
 | --- | --- |
 | `COGNITO_REGION` / `COGNITO_USER_POOL_ID` / `COGNITO_CLIENT_ID` | Email sign-in, FollowThru's own user pool |
@@ -116,9 +132,9 @@ Webhook endpoint: `POST /api/stripe/webhook` (signed with `STRIPE_WEBHOOK_SECRET
 | `GOOGLE_WEB_CLIENT_ID` | Google Identity Services on the web |
 | `GOOGLE_IOS_CLIENT_ID` | Native iOS sign-in audience |
 | `GOOGLE_ANDROID_CLIENT_ID` | Native Android sign-in audience |
-| `STRIPE_SECRET_KEY` | Live charges, saved cards, refunds |
+| `STRIPE_SECRET_KEY` | Charges, saved cards, refunds. A test key means test mode |
 | `STRIPE_PUBLISHABLE_KEY` | Payment Element in the browser |
-| `STRIPE_WEBHOOK_SECRET` | Verifies `payment_intent.succeeded` |
+| `STRIPE_WEBHOOK_SECRET` | Checks that webhook messages come from Stripe |
 | `STRIPE_CATEGORY` | Stripe metadata category. Default `followthru` |
 | `GEMINI_API_KEY` / `GEMINI_MODEL` | Coach, planner and talking. Default model `gemini-helium` |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` | Coach without Gemini or AWS. Default model `gpt-5-mini` |
@@ -205,4 +221,4 @@ Both stores ask for a privacy policy address, a support contact, data-safety ans
 
 ## Admin
 
-`/admin` is visible to accounts listed in `ADMIN_EMAILS`. It shows live versus demo totals, what is owed to each charity, and the platform's 30%.
+`/admin` is visible to accounts listed in `ADMIN_EMAILS`. It shows live versus demo and test totals, refunds and disputes that need someone, what is owed to each charity, and the platform's 30%.

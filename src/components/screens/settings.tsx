@@ -25,6 +25,30 @@ import {
 } from "@/lib/client/native";
 import { formatMoney } from "@/lib/format";
 
+function ForgetCard() {
+  const { mutate } = useMe();
+  const [busy, setBusy] = useState(false);
+  const forget = async () => {
+    setBusy(true);
+    try {
+      await api("/api/me", { method: "PATCH", body: { forgetCard: true } });
+      await mutate();
+      toast.success("Card removed");
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p>Your card is saved with Stripe, so you can start goals from your watch.</p>
+      <Button variant="secondary" size="sm" onClick={forget} disabled={busy}>
+        {busy && <Loader2 className="animate-spin" />} Remove
+      </Button>
+    </div>
+  );
+}
+
 export function SettingsScreen() {
   const { data } = useMe();
   const watches = useWatches();
@@ -65,7 +89,7 @@ export function SettingsScreen() {
   if (!user || !stats) return null;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-7 lg:columns-2 lg:gap-6 lg:*:break-inside-avoid">
       <PageHeader title={user.name} subtitle={user.provider === "demo" ? "Demo account · sample money only" : user.email} />
 
       <section className="grid grid-cols-2 gap-2">
@@ -198,6 +222,14 @@ export function SettingsScreen() {
             Deposits {user.paymentsLive ? "are charged by Stripe and refunded to the same card" : "are sample money in this demo"} when
             you finish. Anything you lose is split 70% to the charity you picked and 30% to FollowThru.
           </p>
+          <p>
+            The full rules are in the{" "}
+            <Link href="/terms" className="text-foreground underline">
+              terms
+            </Link>
+            .
+          </p>
+          {user.hasSavedCard && <ForgetCard />}
           <p>You&apos;re on {nativePlatform() === "web" ? "the web" : nativePlatform() === "ios" ? "iPhone" : "Android"}.</p>
           {user.isAdmin && (
             <Button asChild variant="secondary" size="sm">

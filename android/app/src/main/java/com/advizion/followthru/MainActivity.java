@@ -1,7 +1,9 @@
 package com.advizion.followthru;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -11,6 +13,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhoneQuietPlugin.class);
         registerPlugin(PhoneDayPlugin.class);
         super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
+        SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
+        EdgeToEdge.enable(this, dark, dark);
     }
 }

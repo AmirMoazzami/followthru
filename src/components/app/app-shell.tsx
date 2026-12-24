@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { toast } from "sonner";
 import { mutate } from "swr";
-import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus } from "lucide-react";
+import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus, Settings, Sparkles, Timer, Watch } from "lucide-react";
 import { cn } from "cn";
 import { AiPermission } from "@/components/app/ai-permission";
 import { act, refreshDay, useCheckInPrompts } from "@/components/app/check-ins";
 import { beginDay } from "@/components/app/day-card";
 import { TalkButton } from "@/components/app/talk";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Logo } from "@/components/brand";
 import { ApiError, api, errorMessage } from "@/lib/client/api";
@@ -25,6 +26,56 @@ const NAV = [
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/coach", label: "Coach", icon: MessageCircle },
 ];
+
+/** The side menu on big screens has room for everything, not just the five tabs. */
+const SIDE = [
+  { href: "/today", label: "Today", icon: Home },
+  { href: "/plan", label: "Plan", icon: ListTodo },
+  { href: "/focus", label: "Focus time", icon: Timer },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/coach", label: "Coach", icon: MessageCircle },
+  { href: "/affirmations", label: "Affirmations", icon: Sparkles },
+  { href: "/watch", label: "Watch", icon: Watch },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+const isAt = (pathname: string, href: string) => pathname === href || (href !== "/today" && pathname.startsWith(href));
+
+function SideMenu({ pathname }: { pathname: string }) {
+  return (
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border/60 px-4 py-5 lg:flex">
+      <Link href="/today" aria-label="FollowThru home" className="px-2">
+        <Logo />
+      </Link>
+      <Button asChild className="h-11">
+        <Link href="/new">
+          <Plus /> New goal
+        </Link>
+      </Button>
+      <nav aria-label="Main">
+        <ul className="space-y-1">
+          {SIDE.map(({ href, label, icon: Icon }) => {
+            const active = isAt(pathname, href);
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
+                    active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  <Icon className="size-4.5" /> {label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </aside>
+  );
+}
 
 function initials(name: string) {
   return (
@@ -146,12 +197,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [timezone]);
 
   return (
-    <div className="min-h-dvh bg-glow">
+    <div className="min-h-dvh bg-glow lg:flex">
       <AiPermission />
-      <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col lg:border-x lg:border-border/60">
+      <SideMenu pathname={pathname} />
+      <div className="mx-auto flex min-h-dvh w-full max-w-lg min-w-0 flex-col md:max-w-2xl lg:max-w-none lg:flex-1">
         <header className="sticky top-0 z-30 border-b border-border/60 bg-background/80 pt-safe backdrop-blur-xl">
-          <div className="flex h-14 items-center justify-between px-4">
-            <Link href="/today" aria-label="FollowThru home">
+          <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4 lg:justify-end lg:px-8">
+            <Link href="/today" aria-label="FollowThru home" className="lg:hidden">
               <Logo size="sm" />
             </Link>
             <div className="flex items-center gap-1">
@@ -182,15 +234,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 pt-5 pb-32">{data ? children : <ShellSkeleton />}</main>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-32 lg:px-8 lg:pt-8 lg:pb-16">{data ? children : <ShellSkeleton />}</main>
 
         <nav
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/90 pb-safe backdrop-blur-xl"
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/90 pb-safe backdrop-blur-xl lg:hidden"
           aria-label="Main"
         >
           <ul className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-2">
             {NAV.map(({ href, label, icon: Icon, primary }) => {
-              const active = pathname === href || (href !== "/today" && pathname.startsWith(href));
+              const active = isAt(pathname, href);
               return (
                 <li key={href} className="flex justify-center">
                   <Link
@@ -224,7 +276,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 export function ShellFallback() {
   return (
     <div className="min-h-dvh bg-glow">
-      <div className="mx-auto min-h-dvh w-full max-w-lg px-4 pt-19 lg:border-x lg:border-border/60">
+      <div className="mx-auto min-h-dvh w-full max-w-lg px-4 pt-19 md:max-w-2xl lg:max-w-6xl lg:pl-68">
         <ShellSkeleton />
       </div>
     </div>

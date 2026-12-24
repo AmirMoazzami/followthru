@@ -90,8 +90,8 @@ export function CalendarScreen() {
       )}
 
       {data && (
-        <>
-          <section className="rounded-2xl bg-card p-4 ring-1 ring-border">
+        <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+          <section className="rounded-2xl bg-card p-4 ring-1 ring-border lg:p-6">
             <div className="mb-3 flex items-center justify-between">
               <Button variant="ghost" size="sm" onClick={() => setCursor(shiftMonth(cursor.year, cursor.month, -1))} aria-label="Previous month">
                 ‹
@@ -136,6 +136,7 @@ export function CalendarScreen() {
             </div>
           </section>
 
+          <div className="space-y-6">
           <section>
             <SectionTitle>
               {new Date(`${selected}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}
@@ -186,7 +187,8 @@ export function CalendarScreen() {
               </ul>
             </section>
           )}
-        </>
+          </div>
+        </div>
       )}
     </div>
   );

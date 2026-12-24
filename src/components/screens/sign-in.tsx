@@ -171,7 +171,9 @@ export function SignInPanel() {
         </Button>
       )}
       <p className="text-center text-xs text-muted-foreground">
-        {config?.paymentsLive
+        {config?.paymentsTest
+          ? "Test mode: deposits take Stripe's test cards, and no real money moves."
+          : config?.paymentsLive
           ? "Deposits are charged by Stripe and refunded in full when you follow through."
           : "Demo deposits are sample money. Nothing is charged until Stripe is connected."}
       </p>

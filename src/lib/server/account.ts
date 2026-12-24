@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { User } from "./auth";
 import { loadLiveBundles, quitChallenge } from "./challenges";
 import { passwordDeletion } from "./cognito";
+import { stripeLive } from "./config";
 import { sql, transaction } from "./db";
 import { disconnectGoogle } from "./google-calendar";
 import { HttpError } from "./http";
@@ -33,7 +34,7 @@ export async function deleteAccount(user: User, input: z.infer<typeof deleteAcco
   if (live.some((c) => c.status === "active" && c.paymentMode === "stripe")) {
     throw new HttpError(409, "You still have a deposit on an active goal. Finish it first, or quit it if it's flexible.");
   }
-  const [refund] = await sql("select 1 from challenges where user_id = $1 and payment_status = 'refund_pending' limit 1", [user.id]);
+  const [refund] = await sql("select 1 from challenges where user_id = $1 and payment_status in ('refund_pending', 'refund_failed') limit 1", [user.id]);
   if (refund) throw new HttpError(409, "Your refund is still on its way. Try again once it has arrived.");
 
   const removeSignIn = user.hasPassword ? await passwordDeletion(user.email, input.password ?? "") : null;
@@ -63,7 +64,7 @@ export async function deleteAccount(user: User, input: z.infer<typeof deleteAcco
   });
 
   // The account is gone from here on, so a hiccup elsewhere is for us to follow up, not the user.
-  const after = [removeSignIn?.(), customer ? stripe().customers.del(customer) : undefined];
+  const after = [removeSignIn?.(), customer && user.stripeLive === stripeLive() ? stripe().customers.del(customer) : undefined];
   for (const result of await Promise.allSettled(after)) {
     if (result.status === "rejected") console.error(`[account] ${user.id} deleted${kept ? ", payments kept" : ""}, but a cleanup step failed`);
   }

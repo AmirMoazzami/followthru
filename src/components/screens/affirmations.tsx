@@ -31,7 +31,7 @@ export function AffirmationsScreen() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:mx-auto lg:max-w-2xl">
       <PageHeader
         title="Affirmations"
         subtitle="Say it. Tap. Watch it grow."

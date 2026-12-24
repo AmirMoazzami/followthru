@@ -24,6 +24,7 @@ interface Summary {
   live: Totals;
   demo: Totals;
   pendingRefunds: number;
+  problems: { id: string; kind: "refund_failed" | "dispute"; email: string; cents: number }[];
   byCharity: { id: string; name: string; cents: number }[];
 }
 
@@ -48,7 +49,7 @@ export function AdminScreen() {
   const message = error instanceof ApiError && error.status === 403 ? "This page is for admins." : error ? errorMessage(error) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:mx-auto lg:max-w-2xl">
       <PageHeader
         title="Money"
         subtitle={summary ? `${summary.users} real accounts` : "Deposits, refunds and what is owed."}
@@ -68,11 +69,31 @@ export function AdminScreen() {
       {summary && (
         <>
           <MoneyBlock title="Live, charged by Stripe" totals={summary.live} />
-          <MoneyBlock title="Demo, sample money" totals={summary.demo} />
+          <MoneyBlock title="Demo and test, no real money" totals={summary.demo} />
           {summary.pendingRefunds > 0 && (
             <Alert>
               <AlertDescription>{summary.pendingRefunds} refunds are still retrying with Stripe.</AlertDescription>
             </Alert>
+          )}
+          {summary.problems.length > 0 && (
+            <section>
+              <h2 className="mb-2 text-sm font-semibold tracking-wide text-danger uppercase">Needs you</h2>
+              <ul className="divide-y divide-border rounded-2xl bg-card ring-1 ring-danger/40">
+                {summary.problems.map((p) => (
+                  <li key={p.id} className="px-4 py-3 text-sm">
+                    <p className="flex justify-between gap-3 font-medium">
+                      <span className="min-w-0 truncate">{p.email}</span>
+                      <span className="font-mono tabular">{formatMoney(p.cents)}</span>
+                    </p>
+                    <p className="mt-0.5 text-muted-foreground">
+                      {p.kind === "refund_failed"
+                        ? "The bank refused this refund. Pay it another way."
+                        : "Disputed with the bank. Answer it in Stripe."}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           <section>
             <h2 className="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">By charity, live money</h2>

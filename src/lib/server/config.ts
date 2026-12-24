@@ -61,6 +61,11 @@ export function stripeEnabled(): boolean {
   return serverConfig.stripeSecretKey() !== null;
 }
 
+/** Stripe's test keys take made-up cards and move no real money. */
+export function stripeLive(): boolean {
+  return /^(sk|rk)_live_/.test(serverConfig.stripeSecretKey() ?? "");
+}
+
 export function coachProvider(): CoachProvider {
   if (serverConfig.geminiKey()) return "gemini";
   if (serverConfig.awsAiRegion()) return "aws";
@@ -76,6 +81,7 @@ export function publicConfig(): PublicConfig {
     googleIosClientId: serverConfig.googleIosClientId(),
     stripePublishableKey: stripeEnabled() ? serverConfig.stripePublishableKey() : null,
     paymentsLive: stripeEnabled() && serverConfig.stripePublishableKey() !== null,
+    paymentsTest: stripeEnabled() && !stripeLive(),
     emailLoginEnabled: serverConfig.cognito() !== null,
     demoLoginEnabled: serverConfig.demoLoginEnabled(),
     coachProvider: coachProvider(),

@@ -5,6 +5,7 @@ import { serverConfig, stripeEnabled } from "./config";
 import { iso, sql, transaction } from "./db";
 import { HttpError, isHttps } from "./http";
 import { newId, newToken, sha256 } from "./ids";
+import { hasSavedCard } from "./stripe";
 import type { UserView } from "@/lib/types";
 
 export const SESSION_COOKIE = "ft_session";
@@ -21,6 +22,8 @@ export interface User {
   hasPassword: boolean;
   stripeCustomerId: string | null;
   stripePaymentMethodId: string | null;
+  /** Whether those two belong to live mode. Test and live don't share them. */
+  stripeLive: boolean | null;
   timezone: string;
   createdAt: string;
   aiChoice: string | null;
@@ -41,6 +44,7 @@ type UserRow = {
   provider: string;
   cognito_sub?: string | null;
   stripe_customer_id: string | null;
+  stripe_live: boolean | null;
   stripe_payment_method_id: string | null;
   timezone: string;
   created_at: unknown;
@@ -57,6 +61,7 @@ export function mapUser(row: UserRow): User {
     hasPassword: Boolean(row.cognito_sub),
     stripeCustomerId: row.stripe_customer_id,
     stripePaymentMethodId: row.stripe_payment_method_id,
+    stripeLive: row.stripe_live,
     timezone: row.timezone,
     createdAt: iso(row.created_at) ?? new Date().toISOString(),
     aiChoice: row.ai_choice,
@@ -73,7 +78,7 @@ export function userView(user: User): UserView {
     hasPassword: user.hasPassword,
     timezone: user.timezone,
     paymentsLive: user.provider !== "demo" && stripeEnabled(),
-    hasSavedCard: user.stripePaymentMethodId !== null,
+    hasSavedCard: hasSavedCard(user),
     isAdmin: user.provider !== "demo" && serverConfig.adminEmails().includes(user.email.toLowerCase()),
     ai: aiState(user.aiChoice),
   };

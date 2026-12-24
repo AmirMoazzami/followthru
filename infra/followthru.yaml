@@ -184,7 +184,14 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: [!Ref DatabaseUrl, !Ref ClientSecret, !Ref CronSecret, !Ref ConnectionsKey, !Ref GeminiKey]
+                Resource:
+                  - !Ref DatabaseUrl
+                  - !Ref ClientSecret
+                  - !Ref CronSecret
+                  - !Ref ConnectionsKey
+                  - !Ref GeminiKey
+                  # Made by infra/stripe-keys.sh, so no key ever passes through this template.
+                  - !Sub "arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:followthru/STRIPE-*"
               - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt Logs.Arn }
               - { Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: "*" }
               - { Effect: Allow, Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer], Resource: !GetAtt Repository.Arn }

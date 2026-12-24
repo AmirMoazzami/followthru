@@ -2,7 +2,9 @@ import "server-only";
 import { loadBundle, processRefund, syncBundle } from "./challenges";
 import { sendCheckIns } from "./check-ins";
 import { lookAfterEveryone } from "./day";
+import { stripeEnabled, stripeLive } from "./config";
 import { sql } from "./db";
+import { settleBeforeDiscarding } from "./deposits";
 
 /** Periodic job: enforce deadlines for everyone, send reminders, retry refunds, tidy up. */
 export async function runTick(now = new Date()) {
@@ -47,6 +49,19 @@ export async function runTick(now = new Date()) {
   await sql("delete from check_ins_sent where sent_at < now() - interval '3 days'");
   await sql("delete from goal_snoozes where until_at < now() - interval '1 day'");
   await sql("delete from day_rebuilds where created_at < now() - interval '7 days'");
+  const unpaid = await sql<{ id: string; intent: string }>(
+    `select id, stripe_payment_intent_id as intent from challenges
+      where status = 'pending_payment' and created_at < now() - interval '3 days' and stripe_payment_intent_id is not null
+        and payment_live = $1 limit 100`,
+    [stripeLive()],
+  );
+  for (const { id, intent } of stripeEnabled() ? unpaid : []) {
+    try {
+      await settleBeforeDiscarding(intent);
+    } catch (error) {
+      console.error(`[tick] payment for ${id} not checked: ${error instanceof Error ? error.message : "unknown"}`);
+    }
+  }
   await sql(
     `update challenges set status = 'cancelled', ended_at = now(), end_reason = 'abandoned'
       where status = 'pending_payment' and created_at < now() - interval '3 days'`,

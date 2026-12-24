@@ -108,7 +108,7 @@ export function CoachScreen() {
   };
 
   return (
-    <div className="flex h-[calc(100dvh-12.5rem)] flex-col">
+    <div className="flex h-[calc(100dvh-12.5rem)] flex-col lg:mx-auto lg:h-[calc(100dvh-9rem)] lg:max-w-3xl">
       <div className="mb-3">
         <h1 className="text-2xl font-semibold tracking-tight">Coach</h1>
         <p className="text-sm text-muted-foreground">

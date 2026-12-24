@@ -75,7 +75,7 @@ Do not touch AdVision price IDs (`STRIPE_PRICE_ID_CREDITS`, `STRIPE_PRICE_ID_PRE
 
 1. Confirm the secret key belongs to the existing Advizion Stripe account.
 2. Create one webhook endpoint: `https://<deployed-host>/api/stripe/webhook`.
-3. Subscribe it only to `payment_intent.succeeded` and `payment_intent.payment_failed`.
+3. Subscribe it only to `payment_intent.succeeded`, `payment_intent.payment_failed`, `refund.failed` and `charge.dispute.created`, `.updated` and `.closed`. `infra/stripe-keys.sh` does steps 2 to 6.
 4. Leave every existing AdVision webhook unchanged.
 5. Store that endpoint's signing secret as `STRIPE_WEBHOOK_SECRET`.
 6. Set `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, and `STRIPE_CATEGORY=followthru`.

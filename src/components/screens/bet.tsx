@@ -195,6 +195,8 @@ export function BetScreen() {
 
       <NextMiss challenge={c} />
 
+      <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-6">
       {c.today && (
         <section>
           <SectionTitle>Today</SectionTitle>
@@ -204,7 +206,7 @@ export function BetScreen() {
 
       <section>
         <SectionTitle>All {c.days} days</SectionTitle>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1.5 lg:grid-cols-10">
           {c.calendar.map((day) => (
             <div
               key={day.date}
@@ -221,6 +223,8 @@ export function BetScreen() {
         </p>
       </section>
 
+      </div>
+      <div className="space-y-6">
       <section>
         <SectionTitle>The rules you agreed to</SectionTitle>
         <dl className="divide-y divide-border rounded-2xl bg-card ring-1 ring-border">
@@ -321,6 +325,8 @@ export function BetScreen() {
           Discard this draft
         </Button>
       )}
+      </div>
+      </div>
 
       <QuitDialog challenge={c} open={quitOpen} onOpenChange={setQuitOpen} onQuit={apply} />
       <PaymentDrawer

@@ -5,13 +5,14 @@ import { clearSessionCookie, requireAuth, safeTimezone, userView } from "@/lib/s
 import { userStats } from "@/lib/server/challenges";
 import { sql } from "@/lib/server/db";
 import { readJson, route } from "@/lib/server/http";
+import { forgetCard } from "@/lib/server/stripe";
 
 export const GET = route(async (request) => {
   const { user } = await requireAuth(request);
   return Response.json({ user: userView(user), stats: await userStats(user.id) });
 });
 
-const patchSchema = z.object({ timezone: z.string().max(64), aiChoice: aiChoiceSchema }).partial();
+const patchSchema = z.object({ timezone: z.string().max(64), aiChoice: aiChoiceSchema, forgetCard: z.literal(true) }).partial();
 
 export const PATCH = route(async (request) => {
   const { user } = await requireAuth(request);
@@ -20,6 +21,10 @@ export const PATCH = route(async (request) => {
   if (body.aiChoice !== undefined) {
     await chooseAi(user.id, body.aiChoice);
     next.aiChoice = body.aiChoice;
+  }
+  if (body.forgetCard) {
+    await forgetCard(user);
+    next.stripePaymentMethodId = null;
   }
   if (body.timezone !== undefined) {
     next.timezone = safeTimezone(body.timezone);

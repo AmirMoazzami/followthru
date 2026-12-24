@@ -227,7 +227,7 @@ export function NewBetWizard() {
   );
 
   return (
-    <div>
+    <div className="lg:mx-auto lg:max-w-2xl">
       <PageHeader title="New goal" subtitle={`Step ${step + 1} of ${STEP_LABELS.length}: ${STEP_LABELS[step]}`} />
       <div className="mb-6 flex gap-1.5" aria-hidden="true">
         {STEP_LABELS.map((label, i) => (
