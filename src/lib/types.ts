@@ -216,6 +216,8 @@ export interface AffirmationView {
   dailyGoal: number;
   today: number;
   total: number;
+  /** The last set of taps counted in `today`, by the name the device gave it. */
+  batch?: string | null;
 }
 
 export interface FocusSessionView {

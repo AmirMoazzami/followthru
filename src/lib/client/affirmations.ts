@@ -17,6 +17,7 @@ interface Waiting {
   sending?: { batch: string; delta: number };
 }
 type Taps = Record<string, Waiting>;
+type List = { affirmations: AffirmationView[] };
 
 const KEY = "ft_affirmation_taps";
 const SEND_AFTER_MS = 600;
@@ -25,9 +26,21 @@ const listeners = new Set<() => void>();
 let taps: Taps | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let busy = false;
+/** Lists on their way from the server. */
+let loading = 0;
 
 const keyOf = (id: string, date: string) => `${id}|${date}`;
 const listKey = (date: string) => `/api/affirmations?date=${date}`;
+const isListKey = (key: unknown) => typeof key === "string" && key.startsWith(listKey(""));
+
+async function loadList(path: string): Promise<List> {
+  loading += 1;
+  try {
+    return await fetcher<List>(path);
+  } finally {
+    loading -= 1;
+  }
+}
 
 function read(): Taps {
   if (taps) return taps;
@@ -55,6 +68,7 @@ function write(key: string, value: Waiting | null) {
 async function send() {
   if (busy) return;
   busy = true;
+  let reload = false;
   try {
     for (const [key, first] of Object.entries(read())) {
       const [id, date] = key.split("|");
@@ -65,22 +79,32 @@ async function send() {
       } catch (error) {
         // Offline or a server hiccup: kept for the next try. Refused, such as a deleted affirmation: dropped.
         if (!(error instanceof ApiError) || error.status === 401 || error.status === 429 || error.status >= 500) return;
+        write(key, { delta: read()[key]?.delta ?? 0 });
+        continue;
       }
       // Counted on the server, so it moves from here to the list in one step.
-      await mutate<{ affirmations: AffirmationView[] }>(
+      await mutate<List>(
         listKey(date),
-        (list) =>
-          list && {
-            affirmations: list.affirmations.map((a) =>
-              a.id === id ? { ...a, today: Math.max(0, a.today + sending.delta), total: Math.max(0, a.total + sending.delta) } : a,
-            ),
-          },
+        (list) => {
+          // SWR drops a list that is on its way while this one changes. Without asking again, a first load would never show.
+          reload ||= !list || loading > 0;
+          return (
+            list && {
+              affirmations: list.affirmations.map((a) =>
+                a.id === id && a.batch !== sending.batch
+                  ? { ...a, today: Math.max(0, a.today + sending.delta), total: Math.max(0, a.total + sending.delta), batch: sending.batch }
+                  : a,
+              ),
+            }
+          );
+        },
         { revalidate: false },
       );
       write(key, { delta: read()[key]?.delta ?? 0 });
     }
   } finally {
     busy = false;
+    if (reload) void mutate(isListKey);
   }
   if (Object.keys(read()).length > 0) sendSoon();
 }
@@ -107,10 +131,7 @@ export function useAffirmations() {
   const { data: me } = useMe();
   const now = useNow();
   const date = me ? dateKey(now, me.user.timezone) : null;
-  const { data, error, mutate: refresh } = useSWR<{ affirmations: AffirmationView[] }>(date && listKey(date), fetcher, {
-    // A refresh in the middle of a run of taps could count them twice for a moment.
-    isPaused: () => busy,
-  });
+  const { data, error, mutate: refresh } = useSWR(date && listKey(date), loadList);
   const waiting = useSyncExternalStore(subscribe, read, () => NONE);
 
   useEffect(() => {
@@ -121,7 +142,10 @@ export function useAffirmations() {
 
   const affirmations = data?.affirmations.map((a) => {
     const w = date ? waiting[keyOf(a.id, date)] : undefined;
-    const extra = (w?.delta ?? 0) + (w?.sending?.delta ?? 0);
+    // A list loaded in the middle of a run of taps can already have the ones on their way. Adding them again
+    // would count them twice for a moment, or for longer when the answer never came.
+    const sending = w?.sending && w.sending.batch !== a.batch ? w.sending.delta : 0;
+    const extra = (w?.delta ?? 0) + sending;
     return { ...a, today: Math.max(0, a.today + extra), total: Math.max(0, a.total + extra) };
   });
   return { affirmations, date, error, refresh };

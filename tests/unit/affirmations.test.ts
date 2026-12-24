@@ -14,19 +14,21 @@ describe("affirmations", () => {
     await tap(user.id, id, 5);
     await tap(user.id, id, -2);
     await tap(user.id, id, 4, next);
-    expect(await listAffirmations(user.id, day)).toEqual([{ id, body: "I follow through.", dailyGoal: 10, today: 3, total: 7 }]);
+    expect(await listAffirmations(user.id, day)).toEqual([{ id, body: "I follow through.", dailyGoal: 10, today: 3, total: 7, batch: "batch-2-x" }]);
     await tap(user.id, id, -9);
     expect(await listAffirmations(user.id, day)).toMatchObject([{ today: 0, total: 4 }]);
     await updateAffirmation(user.id, id, { dailyGoal: 0 });
     expect(await listAffirmations(user.id, next)).toMatchObject([{ body: "I follow through.", dailyGoal: 0, today: 4 }]);
   });
 
-  it("counts the same taps once when they are sent again", async () => {
+  it("counts the same taps once when they are sent again, and says which were counted last", async () => {
     const user = await createDemoUser("UTC");
     const id = await addAffirmation(user.id, { body: "I am calm.", dailyGoal: 0 });
+    expect(await listAffirmations(user.id, day)).toMatchObject([{ today: 0, batch: null }]);
     await tap(user.id, id, 7, day, "same-batch");
     await tap(user.id, id, 7, day, "same-batch");
-    expect(await listAffirmations(user.id, day)).toMatchObject([{ today: 7 }]);
+    expect(await listAffirmations(user.id, day)).toMatchObject([{ today: 7, batch: "same-batch" }]);
+    expect(await listAffirmations(user.id, next)).toMatchObject([{ today: 0, total: 7, batch: null }]);
   });
 
   it("belongs to one person", async () => {
