@@ -9,8 +9,8 @@
         <item name="colorAccent">@color/colorAccent</item>
     </style>
 
-    <!-- Always dark, like the app: this shows behind the status bar and the navigation bar. -->
-    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.NoActionBar">
+    <!-- Always light, like the app: this shows behind the status bar and the navigation bar. -->
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>

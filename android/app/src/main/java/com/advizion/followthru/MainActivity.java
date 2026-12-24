@@ -13,7 +13,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhoneQuietPlugin.class);
         registerPlugin(PhoneDayPlugin.class);
         super.onCreate(savedInstanceState);
-        SystemBarStyle dark = SystemBarStyle.dark(Color.TRANSPARENT);
-        EdgeToEdge.enable(this, dark, dark);
+        SystemBarStyle light = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT);
+        EdgeToEdge.enable(this, light, light);
     }
 }

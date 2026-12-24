@@ -164,12 +164,12 @@ export function PaymentDrawer({
       ? {
           clientSecret: currentIntent.clientSecret,
             appearance: {
-              theme: "night" as const,
+              theme: "stripe" as const,
               variables: {
-                colorPrimary: "#c6f135",
-                colorBackground: "#18181c",
-                colorText: "#f5f5f5",
-                colorDanger: "#f87171",
+                colorPrimary: "#456f0a",
+                colorBackground: "#ffffff",
+                colorText: "#16181a",
+                colorDanger: "#c92a2a",
                 borderRadius: "10px",
                 fontFamily: "system-ui, -apple-system, sans-serif",
               },

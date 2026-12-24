@@ -123,13 +123,13 @@ export default function HomePage() {
             src={desktopToday}
             alt="The Today screen on a computer: a running goal with its deposit, streak and tasks, and the rest of the day beside it."
             unoptimized
-            className="hidden rounded-2xl ring-1 shadow-[0_40px_120px_rgb(198_241_53/0.08)] ring-white/15 sm:block"
+            className="hidden rounded-2xl ring-1 shadow-[0_40px_100px_rgb(20_24_16/0.16)] ring-black/10 sm:block"
           />
           <Image
             src={phoneToday}
             alt="The same goal on a phone."
             unoptimized
-            className="mx-auto w-64 rounded-[2.25rem] ring-4 shadow-2xl ring-zinc-800 sm:absolute sm:right-0 sm:bottom-4 sm:w-44 lg:bottom-8 lg:w-60"
+            className="mx-auto w-64 rounded-[2.25rem] ring-4 shadow-2xl ring-zinc-900 sm:absolute sm:right-0 sm:bottom-4 sm:w-44 lg:bottom-8 lg:w-60"
           />
         </section>
 

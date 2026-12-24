@@ -35,7 +35,8 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 
 ## Still needed
 
-- `SUPPORT_EMAIL` in `src/lib/catalog.ts`
+- The final name. "Follow Thru" is about to be a registered US trademark for goal and habit apps (serial 50034222), and "Follow Through" already is one for a phone app (registration 8207532).
+- New screenshots: the ones in `docs/store` show the dark theme and the old name
 - Screenshots of the two watch apps (Wear OS, Apple Watch), taken on a real watch or simulator
 
 ## Ready in `docs/store`

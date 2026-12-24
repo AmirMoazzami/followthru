@@ -1,6 +1,6 @@
 export const APP_NAME = "FollowThru";
 /** Shown on the privacy page. Both app stores want a monitored address here before release. */
-export const SUPPORT_EMAIL: string | null = null;
+export const SUPPORT_EMAIL: string | null = "info@advizion.ai";
 export const PLATFORM_FEE_PERCENT = 30;
 export const MIN_STAKE_CENTS = 500;
 export const MAX_STAKE_CENTS = 100_000;

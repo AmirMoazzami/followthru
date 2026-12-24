@@ -64,8 +64,8 @@ export async function bootstrapNativeShell(onBack: () => void) {
       import("@capacitor/splash-screen"),
       import("@capacitor/app"),
     ]);
-    await StatusBar.setStyle({ style: Style.Dark }).catch(() => undefined);
-    if (nativePlatform() === "android") await StatusBar.setBackgroundColor({ color: "#0a0a0b" }).catch(() => undefined);
+    await StatusBar.setStyle({ style: Style.Light }).catch(() => undefined);
+    if (nativePlatform() === "android") await StatusBar.setBackgroundColor({ color: "#f6f7f3" }).catch(() => undefined);
     await SplashScreen.hide().catch(() => undefined);
     await App.addListener("backButton", ({ canGoBack }) => {
       if (canGoBack) onBack();

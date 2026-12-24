@@ -36,18 +36,18 @@ const config: CapacitorConfig = {
     },
     SplashScreen: {
       launchShowDuration: 400,
-      backgroundColor: "#0A0A0B",
+      backgroundColor: "#F6F7F3",
       showSpinner: false,
     },
-    // The app is dark whatever the phone's theme is, so the clock and battery have to be light.
+    // The app is light whatever the phone's theme is, so the clock and battery have to be dark.
     // On Android this one wins over StatusBar below.
     SystemBars: {
-      style: "DARK",
+      style: "LIGHT",
       initialViewportFitValueHint: "cover",
     },
     StatusBar: {
-      style: "DARK",
-      backgroundColor: "#0A0A0B",
+      style: "LIGHT",
+      backgroundColor: "#F6F7F3",
     },
     PushNotifications: {
       presentationOptions: ["badge", "sound", "alert"],

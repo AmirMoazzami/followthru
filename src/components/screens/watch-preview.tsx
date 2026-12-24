@@ -49,7 +49,7 @@ export function WatchPreview() {
         <Link href="/settings" className="text-foreground underline">Settings</Link>.
       </p>
 
-      <div className="rounded-full bg-zinc-800 p-3 shadow-[0_30px_80px_rgb(0_0_0/0.55)] ring-1 ring-white/10">
+      <div className="dark rounded-full bg-zinc-800 p-3 text-foreground shadow-[0_30px_80px_rgb(20_24_16/0.35)] ring-1 ring-white/10">
         <div className="flex size-80 flex-col overflow-hidden rounded-full bg-[#0a0a0b] p-8 sm:size-96 sm:p-10">
           {!data && (
             <div className="flex flex-1 items-center justify-center">
