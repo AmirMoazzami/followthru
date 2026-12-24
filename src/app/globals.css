@@ -104,6 +104,20 @@
   color-scheme: dark;
 }
 
+/* The colors people can pick from Word Keeper on. The same values are in src/lib/reputation.ts. */
+[data-theme="tide"] {
+  --primary: #6cc7ff;
+  --ring: rgb(108 199 255 / 55%);
+}
+[data-theme="orchid"] {
+  --primary: #cfa6ff;
+  --ring: rgb(207 166 255 / 55%);
+}
+[data-theme="rose"] {
+  --primary: #ff9fc6;
+  --ring: rgb(255 159 198 / 55%);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -136,6 +150,6 @@
 
 @utility bg-glow {
   background-image:
-    radial-gradient(60rem 30rem at 50% -10rem, rgb(198 241 53 / 26%), transparent 70%),
+    radial-gradient(60rem 30rem at 50% -10rem, color-mix(in srgb, var(--primary) 26%, transparent), transparent 70%),
     radial-gradient(40rem 24rem at 100% 0%, rgb(52 211 153 / 12%), transparent 70%);
 }

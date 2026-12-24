@@ -11,6 +11,7 @@ import { DateTime } from "luxon";
 import { newId } from "./ids";
 import { listJournal } from "./journal";
 import { describeMemories, recall, rememberAll, updateMemory } from "./memories";
+import { coachRecord } from "./profile";
 import { rateLimit } from "./rate-limit";
 import { listTodos } from "./todos";
 
@@ -36,13 +37,14 @@ type CoachUser = Person & { name: string };
 
 /** Everything the coach knows: goals and money, today's plan, recent journal entries, and what it remembers. */
 async function coachContext(user: CoachUser, about: string, now: Date) {
-  const [bundles, todos, journal, memories, noGo, focus] = await Promise.all([
+  const [bundles, todos, journal, memories, noGo, focus, record] = await Promise.all([
     loadLiveBundles(user.id, now),
     listTodos(user, now),
     listJournal(user.id),
     recall(user.id, about),
     noGoList(user, now),
     focusToday(user, now),
+    coachRecord(user.id, now),
   ]);
   const active = noGo.filter((n) => n.active);
   const { endOfDay } = local(now, user.timezone);
@@ -59,6 +61,7 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
   const life = [
     `Today's to-dos: ${today.map((t) => `${t.title} (${progress(t)}${t.status !== "done" && t.postponedCount ? `, moved ${t.postponedCount}x` : ""})`).join("; ") || "none planned"}.`,
     focus.text,
+    ...(record ? [record.text] : []),
     `No-go list, worst first: ${active.slice(0, 10).map((n) => `${n.label} (${noGoFacts(n)}${n.instead ? `, their plan for it: ${n.instead}` : ""})`).join("; ") || "empty"}.`,
     ...journal
       .filter((e) => e.date >= since)
@@ -74,6 +77,7 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
     now,
     life,
     todos: today.filter((t) => t.status === "open").map((t) => ({ title: t.title, at: clock(t.scheduledAt) })),
+    lastWin: record?.lastWin,
     noGo: active.map((n) => ({ label: n.label, facts: noGoFacts(n), instead: n.instead })),
   };
   return { ctx, today, memories, slips: focus.slips };

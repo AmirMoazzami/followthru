@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { toast } from "sonner";
 import { mutate } from "swr";
-import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus, Settings, Sparkles, Timer, Watch } from "lucide-react";
+import { Bell, CalendarDays, Home, ListTodo, MessageCircle, Plus, Settings, Sparkles, Timer, Trophy, Watch } from "lucide-react";
 import { cn } from "cn";
 import { AiPermission } from "@/components/app/ai-permission";
 import { act, refreshDay, useCheckInPrompts } from "@/components/app/check-ins";
@@ -35,6 +35,7 @@ const SIDE = [
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/coach", label: "Coach", icon: MessageCircle },
   { href: "/affirmations", label: "Affirmations", icon: Sparkles },
+  { href: "/profile", label: "Profile", icon: Trophy },
   { href: "/watch", label: "Watch", icon: Watch },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -189,6 +190,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!data && error instanceof ApiError && error.status === 401) router.replace("/");
   }, [data, error, router]);
 
+  // On the page itself, so menus and dialogs outside this frame follow it too.
+  const theme = data?.theme;
+  useEffect(() => {
+    if (theme) document.documentElement.dataset.theme = theme;
+    return () => {
+      delete document.documentElement.dataset.theme;
+    };
+  }, [theme]);
+
   const timezone = data?.user.timezone;
   useEffect(() => {
     if (!timezone) return;
@@ -220,7 +230,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                 )}
               </Link>
-              <Link href="/settings" aria-label="Your profile" className="rounded-full">
+              <Link href="/profile" aria-label="Your profile" className="rounded-full">
                 {data ? (
                   <Avatar className="size-8">
                     {data.user.avatarUrl && <AvatarImage src={data.user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
@@ -254,7 +264,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     )}
                   >
                     {primary ? (
-                      <span className="-mt-5 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_30px_rgb(198_241_53/0.35)]">
+                      <span className="-mt-5 flex size-12 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_30px_color-mix(in_srgb,var(--primary)_35%,transparent)]">
                         <Icon className="size-6" />
                       </span>
                     ) : (

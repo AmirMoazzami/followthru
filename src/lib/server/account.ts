@@ -20,7 +20,7 @@ export const deleteAccountSchema = z.object({
 const PERSONAL = [
   "sessions", "notifications", "push_tokens", "coach_messages", "watch_pairings", "todos", "journal_entries", "day_settings",
   "day_starts", "memories", "talk_undo", "connections", "oauth_states", "day_rebuilds", "check_ins_sent", "affirmations", "slips",
-  "pitfalls", "focus_sessions",
+  "pitfalls", "focus_sessions", "profiles",
 ];
 
 /**
@@ -50,7 +50,7 @@ export async function deleteAccount(user: User, input: z.infer<typeof deleteAcco
       return { customer: row?.stripe_customer_id, kept: false };
     }
     for (const table of PERSONAL) await q(`delete from ${table} where user_id = $1`, [user.id]);
-    await q("update challenges set title = 'Deleted', why = '', category = 'other', calendar_token = null where user_id = $1", [user.id]);
+    await q("update challenges set title = 'Deleted', why = '', category = 'other', calendar_token = null, on_profile = false where user_id = $1", [user.id]);
     await q("update tasks set title = 'Deleted' where challenge_id in (select id from challenges where user_id = $1)", [user.id]);
     await q("update task_days set note = null where challenge_id in (select id from challenges where user_id = $1)", [user.id]);
     await q("update ledger set note = '' where user_id = $1", [user.id]);

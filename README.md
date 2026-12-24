@@ -26,7 +26,7 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Deposit $5–$1000, 3–180 days, up to 5 tasks, plus a daily coach check-in.
 - Up to 3 live goals.
 - Late penalty is a percent of the original deposit, taken when the deadline passes. Checking in before local midnight marks the task late and avoids a strike.
-- A day still open at local midnight is one missed day, however many tasks were open. Lifelines (0–3, default 1) absorb missed days for free.
+- A day still open at local midnight is one missed day, however many tasks were open. Lifelines (0–3, default 1, or 4 once earned) absorb missed days for free.
 - After that, the deposit is taken the way the user chose at the start: **all at once** (the goal ends), **in 2–5 steps** with a warning before each (the last step ends the goal), or **a share (5–25%) for every missed day** until nothing is left. What was taken is never returned.
 - A goal is **flexible** (it can be quit) or **rigid** (it can't, and `POST /api/challenges/:id/quit` answers 403). Neither choice can be changed after the goal is created.
 - Up to 3 goals can run at once, each with its own deposit and rules.
@@ -34,6 +34,17 @@ Locally the database is in-memory Postgres (PGlite) whenever `DATABASE_URL` is u
 - Finishing refunds whatever is left of the deposit. Quitting an active flexible goal forfeits the rest after you type `QUIT`.
 - Of every forfeited dollar, 70% is owed to the chosen charity and 30% to FollowThru. The ledger records what is owed. Charity payouts are sent by the operator from that ledger; the app does not pay charities itself.
 - Demo goals can jump the clock from the goal screen. Real goals cannot.
+
+## You vs. you
+
+`/profile` (the picture in the header) is a score against yourself: goals won against goals lost, promises kept, longest streak, kept days and comebacks. It is worked out from goals and check-ins on every look, so there is nothing to keep in step. The rules are in `src/lib/reputation.ts`, the reading in `src/lib/server/profile.ts`.
+
+- **Won:** the goal reached its end and at least half of its tasks were done, late ones included. Quitting, failing or reaching the end with less counts as lost.
+- **Kept day:** a day in a won goal on which everything was done on time. Ranks come from kept days: Contender (first win), Word Keeper (30), Unshaken (90), Living Proof (200). A rank never drops and the deposit's size never counts.
+- **Perks:** the coach brings up past wins, color themes, a 4th lifeline on goals of 14 days or more, gold cards. No money and no prizes, because Stripe and Google Play restrict contests that have them.
+- **Real and practice:** only goals paid in Stripe's live mode count for others. Until live keys are set, and always for demo accounts, the app shows a practice score that only its owner sees.
+- **"I told you so" card:** the day-1 reason, drawn as a picture on the device by `src/lib/client/win-card.ts`. iPhones and browsers share it with the web's share sheet, Android through the Capacitor share plugin.
+- **Public page:** `/p/<random link>`, off by default. `publicProfile` returns the only fields it can show. Goals go on it one by one.
 
 ## Affirmations
 

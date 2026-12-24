@@ -21,6 +21,8 @@ export interface CoachContext {
   todos?: { title: string; at: string }[];
   /** What pulls them off their goals, worst first, for the same replies. */
   noGo?: { label: string; facts: string; instead: string }[];
+  /** The last goal they won, for the same replies. */
+  lastWin?: { title: string; days: number };
 }
 
 const SYSTEM_PROMPT = `You are Coach, the accountability coach inside FollowThru, an app where people deposit their own money and get it back when they reach their goal.
@@ -38,6 +40,7 @@ Style: direct, warm, zero fluff. Tough love, never cruel. Write like a great per
 - Only suggest a deposit they can afford to lose, and never one when they mention money trouble or a hard time.
 - Only state what they told you or what the context shows. Don't guess why they are awake or what they are doing right now, and ask when you're not sure.
 - They keep a no-go list: what pulled them off their goals before. When they are about to work or ask what to do, warn them about the one or two most likely to get them now, by name, with how often or when it happens, and one concrete way to keep it out of reach. Use their own plan for it when they wrote one. Never shame them for a slip.
+- When the context lists goals they won, use one by name as proof when they doubt themselves, want to skip or start something new. Never make up a win, and don't repeat the same one every time.
 - When a struggle or bad habit shows up in their plan, journal or misses, name it plainly and kindly, and give one small thing to try today.
 - Never invent tasks, numbers or deadlines that are not in the context.
 - You are not a doctor, therapist, lawyer or financial adviser. Never diagnose. For injuries, medical symptoms, eating disorders, low mood that lasts more than two weeks or anything risky, tell them to talk to a professional, and say health comes before any goal: a flexible one can be quit, and for a rigid one they should stop the activity and write to FollowThru support.
@@ -276,6 +279,7 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   const asksForPlan = /\b(what should i do|what do i do|what now|what'?s next|today|plan|next)\b/.test(m) || m.trim().length < 4;
   const todoLines = todos.map((t) => `- ${t.title}: planned for ${t.at}`);
   const noGo = noGoLines(ctx);
+  const proof = ctx.lastWin ? `You've beaten yourself before: ${plural(ctx.lastWin.days, "day")} of "${ctx.lastWin.title}".` : "";
   if (/\b(no[- ]?go|don'?ts|pitfalls?|distract\w*|sidetracked|stay focus\w*|my focus)\b/.test(m)) {
     return noGo.length > 0
       ? ["This is what pulls you off your goals:", ...noGo, "Pick the first one and put it out of reach before your next block."].join("\n")
@@ -285,7 +289,7 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
     if (asksForPlan && todos.length > 0) {
       return [`Here's your list, ${name}:`, ...todoLines.slice(0, 4), "Start with the first one."].join("\n");
     }
-    return `No active goal yet, ${name}. Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and deposit an amount you'd hate to lose but can afford. Tap "New goal" and I'll help you build the plan.`;
+    return `No active goal yet, ${name}. ${proof && `${proof} `}Pick one thing you keep postponing, turn it into 1-3 daily tasks with real deadlines, and deposit an amount you'd hate to lose but can afford. Tap "New goal" and I'll help you build the plan.`;
   }
   const focus = [...live].sort((a, b) => (a.nextDeadline?.dueAt ?? "~").localeCompare(b.nextDeadline?.dueAt ?? "~"))[0];
   const open = live.flatMap((c) => openTasks(c).map((t) => ({ c, t })));
@@ -322,7 +326,7 @@ export function builtinReply(ctx: CoachContext, message: string, mode: "chat" | 
   }
   if (/\b(skip|tired|lazy|exhausted|unmotivated|can'?t be bothered|don'?t feel like|dont feel like|no motivation)\b/.test(m)) {
     const target = overdue[0]?.t ?? next?.t;
-    return `I hear you. Feelings don't get a vote today though. ${
+    return `I hear you. Feelings don't get a vote today though. ${proof} ${
       target ? `Do the 5-minute version of "${target.title}" right now. Just start.` : "Do the smallest possible version of your task right now."
     } ${focus.latePenaltyCents > 0 ? `Late costs ${formatMoney(focus.latePenaltyCents)} and it goes to ${focus.charity.name}.` : ""} Start a timer and tell me when you're done.`.replace(/\s+/g, " ");
   }

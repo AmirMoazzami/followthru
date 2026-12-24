@@ -24,6 +24,7 @@ import { PaymentDrawer } from "@/components/app/payment-drawer";
 import { QuitDialog } from "@/components/app/quit-dialog";
 import { DAY_STATE_STYLES } from "@/components/app/status";
 import { TaskList } from "@/components/app/task-list";
+import { ToldYouSo } from "@/components/app/win-card";
 import { api, errorMessage } from "@/lib/client/api";
 import { useChallenge } from "@/lib/client/hooks";
 import { openExternal } from "@/lib/client/native";
@@ -151,6 +152,7 @@ export function BetScreen() {
           </p>
         </div>
       )}
+      <ToldYouSo challenge={c} />
       {(c.status === "failed" || c.status === "quit") && (
         <div className="rounded-2xl bg-danger/10 p-4 ring-1 ring-danger/30">
           <p className="font-semibold text-danger">{c.status === "quit" ? "You quit this goal." : "You missed this goal."}</p>
@@ -159,7 +161,8 @@ export function BetScreen() {
             {c.demo ? " (demo: no real donation was sent)" : ""}.{" "}
             <Link href={`/new`} className="font-medium text-foreground underline">
               Start again.
-            </Link>
+            </Link>{" "}
+            Win the next one and it counts as a comeback.
           </p>
         </div>
       )}

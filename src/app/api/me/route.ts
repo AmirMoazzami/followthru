@@ -5,11 +5,13 @@ import { clearSessionCookie, requireAuth, safeTimezone, userView } from "@/lib/s
 import { userStats } from "@/lib/server/challenges";
 import { sql } from "@/lib/server/db";
 import { readJson, route } from "@/lib/server/http";
+import { themeOf } from "@/lib/server/profile";
 import { forgetCard } from "@/lib/server/stripe";
 
 export const GET = route(async (request) => {
   const { user } = await requireAuth(request);
-  return Response.json({ user: userView(user), stats: await userStats(user.id) });
+  const [stats, theme] = await Promise.all([userStats(user.id), themeOf(user.id)]);
+  return Response.json({ user: userView(user), stats, theme });
 });
 
 const patchSchema = z.object({ timezone: z.string().max(64), aiChoice: aiChoiceSchema, forgetCard: z.literal(true) }).partial();

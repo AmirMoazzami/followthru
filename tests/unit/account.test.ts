@@ -8,6 +8,7 @@ import { sql } from "@/lib/server/db";
 import { logSlip, startFocus } from "@/lib/server/focus";
 import { createJournalEntry } from "@/lib/server/journal";
 import { remember } from "@/lib/server/memories";
+import { updateProfile } from "@/lib/server/profile";
 import { createTodo, createTodoSchema } from "@/lib/server/todos";
 
 const ok = { confirm: "DELETE" as const };
@@ -18,6 +19,7 @@ async function person() {
   await addAffirmation(user.id, { body: "I am calm.", dailyGoal: 0 });
   await remember(user, "note", "The garage code is 4412");
   await getDaySettings(user.id);
+  await updateProfile(user.id, { name: "Private name", public: true });
   await startFocus(user, { title: "Private work", minutes: 25 });
   await logSlip(user, { what: "Private habit", minutes: 5 });
   await createTodo(user, createTodoSchema.parse({ title: "Private errand" }));

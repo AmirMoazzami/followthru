@@ -10,8 +10,18 @@ const SECTIONS: { title: string; body: string[] }[] = [
     body: [
       "Your email and name, your time zone, and, if you sign in with Google, your profile picture.",
       "What you put in the app: goals, tasks, check-ins, to-dos, journal entries, affirmations and their counts, focus time, what distracted you, notes, and your chat with the coach.",
+      "Your profile: the name and color you pick, and your score and rank, which we work out from your goals.",
       "The affirmation page you can use without an account keeps everything in your browser. We don't receive it.",
       "What you deposited, what was refunded and what was forfeited. Card numbers go straight to Stripe. We never see or store them. Stripe keeps your card so you can start goals from your watch, and you can remove it in Settings.",
+    ],
+  },
+  {
+    title: "Your public page",
+    body: [
+      "Your profile is private until you turn your public page on. You can turn it off again at any time, and then the link stops working right away.",
+      "Anyone with the link can see the name you chose for it, your rank, and your score: goals won and lost, promises kept, streak, kept days and comebacks. We ask search engines not to list it.",
+      "A goal you won shows its name, its length and the reason you wrote on day 1 only if you pick that goal. Your email, deposit amounts, journal, notes and distractions are never on it.",
+      "The cards you share are made on your own device. What happens to a card after you share it is up to the people and apps you send it to.",
     ],
   },
   {
@@ -39,7 +49,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Deleting your account",
     body: [
-      "Open Settings, then Delete my account. Everything you wrote is deleted right away, and is gone from our backups about a week later.",
+      "Open Settings, then Delete my account. Everything you wrote is deleted right away, your public page with it, and is gone from our backups about a week later.",
       "Records of real payments stay, for our books and for what is owed to charities, without your name or email. Stripe keeps its own payment records.",
       "While a deposit is on an active goal, or a refund is on its way, the account has to wait until that is settled.",
     ],

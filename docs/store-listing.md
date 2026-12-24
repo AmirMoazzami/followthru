@@ -21,16 +21,20 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 > - Affirmations with a tap counter. Say it, tap, watch it grow.
 > - A coach that knows your goals and gives you honest feedback every day.
 > - Check-ins on your phone and your watch.
+> - You vs. you: a rank that grows with every promise you keep, and a card to share when you win.
 
 ## Answers
 
-- **Data collected:** email, name, photo (Google sign-in), app content (goals, journal, notes, focus time and distractions, chat), purchase history, voice (used to make text, not stored). Linked to the user, used to run the app, not for ads or tracking.
+- **Data collected:** email, name, photo (Google sign-in), app content (goals, profile, journal, notes, focus time and distractions, chat), purchase history, voice (used to make text, not stored). Linked to the user, used to run the app, not for ads or tracking.
 - **Third-party AI (App Store 5.1.2):** Google Gemini, for the coach and planner. The app asks on first use, names Google and lists what is sent. Nothing is sent before a yes, and Settings turns it off.
 - **Age:** Google only allows Gemini for people 18 and older, so rate the app 18+ in both stores.
 - **Encrypted in transit:** yes. **Deletion:** yes, in the app.
 - **Exact alarms (Google Play, `USE_EXACT_ALARM`):** deadlines, the morning alarm and check-ins ring at times the user sets. Google limits this permission to alarm and calendar apps, so expect a question.
 - **Do Not Disturb access (Android):** silences the phone during focus time, only after the user turns it on.
 - **Payments:** deposits are real money charged through Stripe, not digital goods. Say so in the review notes, with the rules and the charity split. Either store may treat this as real-money gaming, so have the wording checked by a lawyer first.
+- **Ranks and perks:** earned by finishing goals, never by the size of a deposit. They unlock colors, a coach who mentions past wins and one more free missed day on longer goals. No cash, no prizes, nothing to redeem.
+- **Content others can see:** yes, an optional public page, off by default. It shows a name the user picks, their rank and score, and the goals they choose with the reason they wrote. There is no search, feed, comment or message. Both stores want a way to report such content: the page shows "Report this page" as soon as `SUPPORT_EMAIL` is set.
+- **Taking a page down:** `update profiles set public = false, slug = null, display_name = '' where slug = '<end of the link>';`
 - **Reviewer account:** an email account with a sample goal, or leave demo sign-in on.
 
 ## Still needed

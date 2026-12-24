@@ -1,5 +1,6 @@
 import type { Charity } from "./catalog";
 import type { ChallengeStatus, DayState, ForfeitPlan, TaskKind, TaskStatus } from "./engine";
+import type { Score, ThemeId } from "./reputation";
 
 export type { ChallengeStatus, DayState, ForfeitPlan, TaskKind, TaskStatus };
 
@@ -25,6 +26,42 @@ export interface UserStats {
   donatedCents: number;
   refundedCents: number;
   forfeitedCents: number;
+}
+
+/** A goal someone won against themselves. */
+export interface WinView {
+  id: string;
+  title: string;
+  /** What they wrote on day 1. */
+  why: string;
+  days: number;
+  onTime: number;
+  due: number;
+  startedOn: string;
+  /** Sample or test money: only its owner ever sees it. */
+  practice: boolean;
+  onProfile: boolean;
+}
+
+export interface ProfileView {
+  /** The name for the public page. Empty until they choose one. */
+  name: string;
+  theme: ThemeId;
+  public: boolean;
+  /** Where the public page is, while it's on. */
+  path: string | null;
+  /** True while the score comes from sample or test money. */
+  practice: boolean;
+  score: Score;
+  wins: WinView[];
+}
+
+/** Everything a stranger with the link gets. Nothing goes in here that its owner didn't choose to show. */
+export interface PublicProfileView {
+  name: string;
+  theme: ThemeId;
+  score: Score;
+  wins: Pick<WinView, "id" | "title" | "why" | "days" | "onTime" | "due">[];
 }
 
 export interface TaskView {

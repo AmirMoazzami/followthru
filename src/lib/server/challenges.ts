@@ -56,6 +56,8 @@ export interface Challenge extends EngineChallenge {
   source: string;
   /** Can't be quit once the deposit is in. Chosen at the start and never changed. */
   rigid: boolean;
+  /** Its owner shows it on their public page. */
+  onProfile: boolean;
   calendarToken: string | null;
   createdAt: string;
   endedAt: string | null;
@@ -98,6 +100,7 @@ function mapChallenge(r: Row): Challenge {
     forfeitPct: Number(r.forfeit_pct),
     takenDates: [],
     rigid: r.rigid === true,
+    onProfile: r.on_profile === true,
     refundedCents: Number(r.refunded_cents),
     clockOffsetMinutes: Number(r.clock_offset_minutes),
     source: String(r.source),
