@@ -39,6 +39,12 @@ const config: CapacitorConfig = {
       backgroundColor: "#0A0A0B",
       showSpinner: false,
     },
+    // The app is dark whatever the phone's theme is, so the clock and battery have to be light.
+    // On Android this one wins over StatusBar below.
+    SystemBars: {
+      style: "DARK",
+      initialViewportFitValueHint: "cover",
+    },
     StatusBar: {
       style: "DARK",
       backgroundColor: "#0A0A0B",
