@@ -26,3 +26,16 @@ export function splitAtPauses(pcm: Uint8Array): Uint8Array[] {
   if (whole.length > start) parts.push(whole.subarray(start));
   return parts;
 }
+
+/** Tells from a stream of loudness readings, ten a second, whether someone is pausing, in a quiet room or a loud one. */
+export function pauseFinder(): (loudness: number) => boolean {
+  const STEADY = 3;
+  let room = 1;
+  let quiet = 0;
+  return (loudness) => {
+    // Down at once with a quieter moment, up slowly, so a room that gets louder isn't one long word.
+    room = Math.max(0.001, Math.min(room * 1.005, loudness));
+    quiet = loudness < room * 2 + 0.004 ? quiet + 1 : 0;
+    return quiet >= STEADY;
+  };
+}

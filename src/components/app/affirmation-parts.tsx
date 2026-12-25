@@ -9,6 +9,7 @@ import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/client/api";
+import { say } from "@/lib/client/drafts";
 import { haptic } from "@/lib/client/native";
 import { plural } from "@/lib/format";
 import type { AffirmationView } from "@/lib/types";
@@ -57,7 +58,11 @@ export function AffirmationEditor({ current, onSave, onDelete, onCancel, mic = t
           aria-label="Your affirmation"
           className="min-h-20"
         />
-        {mic && <MicButton disabled={busy} onText={(said) => setBody((b) => `${b}${b ? " " : ""}${said}`.slice(0, MAX_LENGTH))} />}
+        {mic && <MicButton disabled={busy} onText={(said) => {
+              const next = say(said)(body);
+              if (next.length > MAX_LENGTH) toast("Affirmations are short, so only the beginning fits.");
+              setBody(next.slice(0, MAX_LENGTH));
+            }} />}
       </div>
       {!current && body === "" && (
         <div className="flex flex-wrap gap-2">

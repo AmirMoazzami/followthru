@@ -35,6 +35,9 @@ export async function coachHistory(userId: string): Promise<CoachMessageView[]> 
 
 type CoachUser = Person & { name: string };
 
+/** The beginning and the end, where people tend to say what it comes down to. */
+export const shorten = (text: string, most: number) => (text.length <= most ? text : `${text.slice(0, most * 0.6)} […] ${text.slice(-most * 0.4)}`);
+
 /** Everything the coach knows: goals and money, today's plan, recent journal entries, and what it remembers. */
 async function coachContext(user: CoachUser, about: string, now: Date) {
   const [bundles, todos, journal, memories, noGo, focus, record] = await Promise.all([
@@ -66,8 +69,8 @@ async function coachContext(user: CoachUser, about: string, now: Date) {
     ...journal
       .filter((e) => e.date >= since)
       .slice(0, 4)
-      .map((e) => `Journal ${e.date}${e.mood ? `, mood ${e.mood} of 5` : ""}: ${e.body.slice(0, 800)}`),
-    `What you remember about them:\n${describeMemories(memories)}`,
+      .map((e) => `Journal ${e.date}${e.mood ? `, mood ${e.mood} of 5` : ""}: ${shorten(e.body, 6000)}`),
+    `What you remember about them:\n${describeMemories(memories, about)}`,
   ].join("\n");
   const ctx: CoachContext = {
     userId: user.id,
@@ -132,7 +135,7 @@ export async function handleCoachMessage(
     )
   )
     .reverse()
-    .map((r): ChatTurn => ({ role: r.role === "assistant" ? "assistant" : "user", content: r.content }));
+    .map((r): ChatTurn => ({ role: r.role === "assistant" ? "assistant" : "user", content: shorten(r.content, 4000) }));
   const reply = await coachReply(ctx, history, message, checkin ? "checkin" : "chat");
   await rememberAll(user, reply.remember, now);
   await logSaid(user, reply.distracted, now);

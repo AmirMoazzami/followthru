@@ -1,6 +1,7 @@
 import "server-only";
 import { DateTime } from "luxon";
 import { z } from "zod";
+import { LONG_TEXT } from "@/lib/catalog";
 import { plural, timeInputToMinutes } from "@/lib/format";
 import { readTalk, type TalkAction } from "@/lib/talk";
 import type { TalkResult, TodoView } from "@/lib/types";
@@ -19,7 +20,7 @@ import { rateLimit } from "./rate-limit";
 import { createTodo, createTodoSchema, deleteTodo, listTodos, postponeTodo, replanTodos, updateTodo } from "./todos";
 
 export const talkSchema = z.object({
-  text: z.string().trim().min(1, "Say or type something first").max(5000),
+  text: z.string().trim().min(1, "Say or type something first").max(LONG_TEXT, "That's too long for one go. Split it in two."),
   mode: z.enum(["now", "evening"]).default("now"),
   mood: z.number().int().min(1).max(5).nullable().default(null),
 });
@@ -89,10 +90,10 @@ To-dos:
 ${refs.map(({ ref: r, todo }) => `${r}: ${todo.title}, ${when(todo)}, ${todo.durationMinutes} min, priority ${todo.priority}`).join("\n") || "None."}
 
 Memory:
-${describeMemories(memories)}
+${describeMemories(memories, input.text)}
 
 No-go list (what pulls them off their goals): ${noGo.slice(0, 20).map((n) => n.label).join(", ") || "empty"}.`;
-  const answer = await askJson(user.id, system, [{ role: "user", content: input.text }], 4000, answerSchema);
+  const answer = await askJson(user.id, system, [{ role: "user", content: input.text }], Math.min(16_000, 4000 + Math.round(input.text.length / 5)), answerSchema);
   if (answer) return { ...answer, days, memories, ai: true };
   const actions: TalkAction[] = readTalk(input.text, { mode: input.mode, ...days, todos: refs.map(({ ref: r, todo }) => ({ ref: r, title: todo.title })) });
   actions.push(...builtinMemories(input.text).map((m) => ({ type: "remember" as const, kind: m.kind, text: m.text })));

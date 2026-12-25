@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from "react";
 import { ClipboardCheck, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { TurnOnAi } from "@/components/app/ai-permission";
+import { LongText } from "@/components/app/long-text";
 import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
+import { say, useDraft } from "@/lib/client/drafts";
 import { useChallenges, useCoach } from "@/lib/client/hooks";
 import { haptic } from "@/lib/client/native";
 import type { CoachMessageView, PublicConfig } from "@/lib/types";
@@ -30,7 +32,11 @@ export function CoachScreen() {
   const params = useSearchParams();
   const { data, mutate } = useCoach();
   const { data: bets, mutate: refreshBets } = useChallenges();
-  const [draft, setDraft] = useState(params.get("prompt") === "quit" ? "I want to quit my goal." : "");
+  const [draft, setDraft] = useDraft("coach");
+  const quitting = params.get("prompt") === "quit";
+  useEffect(() => {
+    if (quitting) setDraft("I want to quit my goal.");
+  }, [quitting, setDraft]);
   const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const messages = data?.messages ?? [];
@@ -146,7 +152,7 @@ export function CoachScreen() {
                   {message.kind === "feedback" ? "Your day" : message.kind === "warning" ? "Watch out today" : "Checking in"}
                 </p>
               )}
-              {message.content}
+              <LongText text={message.content} />
             </div>
           </div>
         ))}
@@ -189,7 +195,7 @@ export function CoachScreen() {
         >
           <Textarea
             value={draft}
-            onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -201,7 +207,7 @@ export function CoachScreen() {
             aria-label="Message your coach"
             className="max-h-32 min-h-12 flex-1 resize-none"
           />
-          <MicButton disabled={sending} onText={(said) => void send(said.slice(0, 1000), false)} />
+          <MicButton disabled={sending} onText={(said) => void send(say(said)(draft), false)} onLeave={(said) => setDraft(say(said))} />
           <Button type="submit" size="icon-lg" disabled={sending || draft.trim() === ""} aria-label="Send">
             {sending ? <Loader2 className="animate-spin" /> : <Send />}
           </Button>

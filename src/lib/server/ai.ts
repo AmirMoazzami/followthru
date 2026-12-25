@@ -13,6 +13,8 @@ export interface ChatTurn {
 type JsonSchema = Record<string, unknown>;
 
 const TIMEOUT_MS = 30_000;
+/** An hour of talking takes longer to read, but the browser and the load balancer wait two minutes at most. */
+const timeoutFor = (turns: ChatTurn[]) => Math.min(100_000, TIMEOUT_MS + turns.reduce((sum, t) => sum + t.content.length, 0));
 let bedrock: AnthropicBedrock | null = null;
 
 /** Thinking counts toward Gemini's output limit, so it gets room of its own on top of the answer. */
@@ -37,7 +39,7 @@ async function callGemini(system: string, turns: ChatTurn[], maxTokens: number, 
         ...(schema ? { responseMimeType: "application/json", responseJsonSchema: schema } : {}),
       },
     }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutFor(turns)),
   });
   if (!res.ok) {
     const problem = (await res.json().catch(() => null)) as { error?: { status?: string; message?: string } } | null;
@@ -78,7 +80,7 @@ async function callOpenAI(system: string, turns: ChatTurn[], maxTokens: number):
     method: "POST",
     headers: { authorization: `Bearer ${serverConfig.openaiKey()}`, "content-type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutFor(turns)),
   });
   if (!res.ok) throw new Error(`OpenAI responded ${res.status}`);
   const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
@@ -94,7 +96,7 @@ async function callAnthropic(system: string, turns: ChatTurn[], maxTokens: numbe
       "content-type": "application/json",
     },
     body: JSON.stringify({ model: serverConfig.anthropicModel(), max_tokens: maxTokens, system, messages: turns }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutFor(turns)),
   });
   if (!res.ok) throw new Error(`Anthropic responded ${res.status}`);
   const json = (await res.json()) as { content?: { type: string; text?: string }[] };

@@ -34,7 +34,7 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `COGNITO_CLIENT_SECRET` | Secrets Manager, `followthru/COGNITO_CLIENT_SECRET` | |
 | `GOOGLE_WEB_CLIENT_ID` | New Google OAuth **web** client | Authorized JavaScript origins = the deployed site origin. |
 | `GOOGLE_IOS_CLIENT_ID` | New Google OAuth **iOS** client | Bundle id `com.advizion.followthru`. |
-| `GOOGLE_ANDROID_CLIENT_ID` | New Google OAuth **Android** client | Package `com.advizion.followthru` plus the app signing SHA-1. |
+| `GOOGLE_ANDROID_CLIENT_ID` | New Google OAuth **Android** client | Package `com.advizion.goals` plus the app signing SHA-1. |
 
 ### Required for the parts they turn on
 
@@ -95,7 +95,7 @@ In Google Cloud, create three OAuth clients used only by FollowThru. Do not use 
 
 - Web: JavaScript origin is the deployed origin. `GOOGLE_WEB_CLIENT_ID`.
 - iOS: bundle id `com.advizion.followthru`. `GOOGLE_IOS_CLIENT_ID`.
-- Android: package `com.advizion.followthru` plus the signing SHA-1. `GOOGLE_ANDROID_CLIENT_ID`.
+- Android: package `com.advizion.goals` plus the signing SHA-1. `GOOGLE_ANDROID_CLIENT_ID`.
 
 ### 3. Web host
 
@@ -147,7 +147,7 @@ cd watch/wear-os
 ./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://<deployed-host>
 ```
 
-Application id `com.advizion.followthru` (same as the phone, so it can share a Play listing). The watch pairs with a 6-digit code from the phone: Settings, Connect a watch. The watch never sees the Google password.
+Application id `com.advizion.goals` (same as the phone, so it can share a Play listing). The watch pairs with a 6-digit code from the phone: Settings, Connect a watch. The watch never sees the Google password.
 
 ### 6. Stop when
 

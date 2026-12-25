@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BYTES_PER_SECOND, splitAtPauses } from "@/lib/audio";
+import { BYTES_PER_SECOND, pauseFinder, splitAtPauses } from "@/lib/audio";
 
 /** Loud noise for `seconds`, silent for half a second from `pauseAt`. */
 function speech(seconds: number, pauseAt?: number) {
@@ -28,5 +28,25 @@ describe("splitting a recording", () => {
     const parts = splitAtPauses(speech(70));
     expect(Math.max(...parts.map((p) => p.length))).toBeLessThanOrEqual(15 * BYTES_PER_SECOND);
     expect(parts.reduce((n, p) => n + p.length, 0)).toBe(70 * BYTES_PER_SECOND);
+  });
+});
+
+describe("hearing a pause while someone talks", () => {
+  const talk = [0.1, 0.16, 0.08, 0.14, 0.2, 0.12];
+  /** At which reading a pause was first heard, or null. The first reading is the room before anyone speaks. */
+  const firstPause = (readings: number[]) => {
+    const pausing = pauseFinder();
+    const at = readings.findIndex((r) => pausing(r));
+    return at === -1 ? null : at;
+  };
+  const talking = (n: number, room = 0) => Array.from({ length: n }, (_, i) => talk[i % talk.length] + room);
+
+  it("finds one in a quiet room and in a loud one", () => {
+    expect(firstPause([0.002, ...talking(50), 0.002, 0.002, 0.002])).toBe(53);
+    expect(firstPause([0.03, ...talking(50, 0.03), 0.031, 0.03, 0.032])).toBe(53);
+  });
+
+  it("isn't fooled by the gap between two words", () => {
+    expect(firstPause([0.002, ...talking(20), 0.002, 0.002, ...talking(20), 0.002, ...talking(20)])).toBeNull();
   });
 });

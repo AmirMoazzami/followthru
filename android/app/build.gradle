@@ -20,7 +20,8 @@ android {
         }
     }
     defaultConfig {
-        applicationId "com.advizion.followthru"
+        // Fixed forever after the first upload to Google Play, and shown in the store link. So it leaves out the name, which may still change.
+        applicationId "com.advizion.goals"
         minSdkVersion rootProject.ext.minSdkVersion
         // The watch app shares this listing and counts from 1000001, so the two never meet.
         versionCode 1

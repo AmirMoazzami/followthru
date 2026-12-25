@@ -5,11 +5,13 @@ import { HeartPulse, Loader2, Plus, StickyNote, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { SectionTitle } from "@/components/app/bits";
 import { NoGoList } from "@/components/app/focus";
+import { LongText } from "@/components/app/long-text";
 import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
+import { useDraft, useSaid } from "@/lib/client/drafts";
 import { useMemories } from "@/lib/client/hooks";
 import type { MemoryView } from "@/lib/types";
 
@@ -30,7 +32,7 @@ function Item({ memory, onChanged }: { memory: MemoryView; onChanged: () => Prom
   return (
     <li className="flex items-start gap-3 rounded-xl bg-card px-3 py-2.5 ring-1 ring-border" data-testid="memory">
       <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-      <p className="min-w-0 flex-1 text-sm break-words whitespace-pre-wrap">{memory.body}</p>
+      <p className="min-w-0 flex-1 text-sm break-words whitespace-pre-wrap"><LongText text={memory.body} /></p>
       {struggle && (
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => run({ method: "PATCH", body: { resolved: true } })}>
           It&apos;s better
@@ -46,7 +48,8 @@ function Item({ memory, onChanged }: { memory: MemoryView; onChanged: () => Prom
 /** Everything FollowThru remembers, in plain sight, so nothing is kept that you can't remove. */
 export function Notes() {
   const { data, error, mutate } = useMemories();
-  const [body, setBody] = useState("");
+  const [body, setBody] = useDraft("note");
+  const { field, onSaid } = useSaid(setBody);
   const [busy, setBusy] = useState(false);
   const memories = data?.memories ?? [];
   const struggles = memories.filter((m) => m.kind === "struggle");
@@ -75,9 +78,9 @@ export function Notes() {
           void add();
         }}
       >
-        <Textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, 1000))} placeholder="Anything you want to keep: an idea, a code, a name." aria-label="New note" className="min-h-20" />
+        <Textarea ref={field} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Anything you want to keep: an idea, a code, a name." aria-label="New note" className="max-h-[32dvh] min-h-20" />
         <div className="flex justify-end gap-2">
-          <MicButton disabled={busy} onText={(said) => setBody((b) => `${b}${b ? " " : ""}${said}`.slice(0, 1000))} />
+          <MicButton live disabled={busy} onText={onSaid} />
           <Button type="submit" className="h-10 px-4" disabled={busy || body.trim() === ""}>
             {busy ? <Loader2 className="animate-spin" /> : <Plus />} Keep it
           </Button>

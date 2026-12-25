@@ -6,7 +6,9 @@ import { splitAtPauses, BYTES_PER_SECOND } from "@/lib/audio";
 
 export const MAX_AUDIO_SECONDS = 300;
 const FRAME_BYTES = 6400;
-const PARALLEL = 6;
+/** Amazon Transcribe allows 25 at once for everyone together, and parts of a long recording arrive while it goes on. */
+const PARALLEL = 4;
+const TRIES = 3;
 const LANGUAGES = ["en-US", "en-GB", "en-AU", "es-US", "es-ES", "fr-FR", "fr-CA", "de-DE", "it-IT", "pt-BR", "ja-JP", "ko-KR", "zh-CN", "hi-IN"];
 
 let client: TranscribeStreamingClient | null = null;
@@ -38,6 +40,18 @@ async function transcribePart(pcm: Uint8Array, language: string): Promise<string
   return said.join(" ");
 }
 
+/** A busy moment or a dropped connection shouldn't cost anyone their words. */
+async function transcribeSurely(pcm: Uint8Array, language: string): Promise<string> {
+  for (let left = TRIES - 1; ; left--) {
+    try {
+      return await transcribePart(pcm, language);
+    } catch (error) {
+      if (left === 0) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 1000));
+    }
+  }
+}
+
 /** 16 kHz mono 16-bit speech to text. The audio is streamed to Amazon Transcribe and never stored. */
 export async function transcribe(pcm: Uint8Array, language: string): Promise<string> {
   const region = serverConfig.awsAiRegion();
@@ -52,7 +66,7 @@ export async function transcribe(pcm: Uint8Array, language: string): Promise<str
     Array.from({ length: Math.min(PARALLEL, parts.length) }, async () => {
       while (next < parts.length) {
         const i = next++;
-        texts[i] = await transcribePart(parts[i], language);
+        texts[i] = await transcribeSurely(parts[i], language);
       }
     }),
   );

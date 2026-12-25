@@ -29,7 +29,7 @@ android {
 
     defaultConfig {
         // Same applicationId as the phone app so both ship under one Play listing.
-        applicationId = "com.advizion.followthru"
+        applicationId = "com.advizion.goals"
         minSdk = 30
         // Targeting 37 would put 10.0.2.2 behind Android 17's ACCESS_LOCAL_NETWORK runtime
         // permission, which breaks the emulator -> local dev server workflow.

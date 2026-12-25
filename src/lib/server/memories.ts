@@ -1,6 +1,7 @@
 import "server-only";
 import { DateTime } from "luxon";
 import { z } from "zod";
+import { LONG_TEXT } from "@/lib/catalog";
 import type { MemoryView } from "@/lib/types";
 import type { NewMemory } from "./coach";
 import { local, type Person } from "./day-settings";
@@ -12,7 +13,7 @@ const MAX_MEMORIES = 500;
 /** Days until the next check on a struggle: soon at first, then less often. */
 const FOLLOW_UP_DAYS = [1, 2, 3, 7];
 
-export const memoryInput = z.object({ body: z.string().trim().min(1, "Write something first").max(1000) });
+export const memoryInput = z.object({ body: z.string().trim().min(1, "Write something first").max(LONG_TEXT, "That's too long for one note. Split it in two.") });
 export const memoryPatch = z.object({ body: memoryInput.shape.body.optional(), resolved: z.boolean().optional() });
 
 function memoryView(r: Record<string, unknown>): MemoryView {
@@ -32,7 +33,7 @@ export async function listMemories(userId: string): Promise<MemoryView[]> {
 
 /** Null when the same thing is already remembered. */
 export async function remember(user: Person, kind: MemoryView["kind"], text: string, now = new Date()): Promise<MemoryView | null> {
-  const body = text.trim().slice(0, 1000);
+  const body = text.trim().slice(0, LONG_TEXT);
   if (body === "") return null;
   const [{ count, known }] = await sql<{ count: number; known: number }>(
     `select count(*)::int as count, (count(*) filter (where lower(body) = lower($2)))::int as known
@@ -93,7 +94,18 @@ export async function recall(userId: string, about = ""): Promise<{ ref: string;
     .map((memory, i) => ({ ref: `m${i + 1}`, memory }));
 }
 
-export function describeMemories(items: { ref: string; memory: MemoryView }[]): string {
+const EXCERPT = 1000;
+
+/** A long note shows the AI its beginning, or the place where it is about what was asked. */
+export function excerpt(body: string, about: string): string {
+  if (body.length <= EXCERPT) return body;
+  const lower = body.toLowerCase();
+  const found = (about.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).map((w) => lower.indexOf(w)).filter((at) => at > EXCERPT / 2);
+  const start = found.length === 0 ? 0 : Math.max(0, Math.min(...found) - EXCERPT / 4);
+  return `${start > 0 ? "…" : ""}${body.slice(start, start + EXCERPT)}…`;
+}
+
+export function describeMemories(items: { ref: string; memory: MemoryView }[], about = ""): string {
   if (items.length === 0) return "Nothing remembered yet.";
-  return items.map(({ ref, memory }) => `${ref} (${memory.kind}, ${memory.createdAt.slice(0, 10)}): ${memory.body}`).join("\n");
+  return items.map(({ ref, memory }) => `${ref} (${memory.kind}, ${memory.createdAt.slice(0, 10)}): ${excerpt(memory.body, about)}`).join("\n");
 }

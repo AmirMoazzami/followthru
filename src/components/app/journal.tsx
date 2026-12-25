@@ -5,12 +5,14 @@ import { Angry, CalendarCheck, Frown, Laugh, Loader2, Meh, Smile } from "lucide-
 import { toast } from "sonner";
 import { cn } from "cn";
 import { SectionTitle } from "@/components/app/bits";
+import { LongText } from "@/components/app/long-text";
 import { MicButton } from "@/components/app/mic-button";
 import { sendTalk, TalkOutcome } from "@/components/app/talk";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
+import { setDraft, useDraft, useSaid } from "@/lib/client/drafts";
 import { useJournal, useMe } from "@/lib/client/hooks";
 import { clockLabel, dateKey, dayLabel, useNow } from "@/lib/client/plan";
 import type { JournalEntryView, TalkResult } from "@/lib/types";
@@ -24,7 +26,9 @@ const MOODS = [
 ];
 
 function EntryForm({ entry, onSaved, onCancel }: { entry?: JournalEntryView; onSaved: () => Promise<unknown>; onCancel?: () => void }) {
-  const [body, setBody] = useState(entry?.body ?? "");
+  // What is typed or said stays while they look at another screen. An edit starts from the saved entry.
+  const [body, setBody] = useDraft(entry ? `journal-${entry.id}` : "journal");
+  const { field, onSaid } = useSaid(setBody);
   const [mood, setMood] = useState<number | null>(entry?.mood ?? null);
   const [busy, setBusy] = useState(false);
   const [planned, setPlanned] = useState<TalkResult | null>(null);
@@ -86,15 +90,16 @@ function EntryForm({ entry, onSaved, onCancel }: { entry?: JournalEntryView; onS
         ))}
       </div>
       <Textarea
+        ref={field}
         value={body}
-        onChange={(e) => setBody(e.target.value.slice(0, 5000))}
+        onChange={(e) => setBody(e.target.value)}
         placeholder="What happened today? What got in the way? What do you need to do tomorrow?"
         aria-label={entry ? "Edit entry" : "Journal entry"}
-        className="min-h-32"
+        className="max-h-[32dvh] min-h-32"
       />
       {planned && <TalkOutcome result={planned} onUndone={() => setPlanned(null)} />}
       <div className="flex flex-wrap justify-end gap-2">
-        <MicButton disabled={busy} onText={(said) => setBody((b) => `${b}${b ? " " : ""}${said}`.slice(0, 5000))} />
+        <MicButton live disabled={busy} onText={onSaid} />
         {onCancel && (
           <Button type="button" variant="ghost" className="h-10 px-4" onClick={onCancel}>
             Cancel
@@ -149,13 +154,16 @@ function Entry({ entry, timezone, onChanged }: { entry: JournalEntryView; timezo
             </>
           ) : (
             <>
-              <Button size="sm" variant="ghost" onClick={() => setMode("edit")}>Edit</Button>
+              <Button size="sm" variant="ghost" onClick={() => {
+                setDraft(`journal-${entry.id}`, entry.body);
+                setMode("edit");
+              }}>Edit</Button>
               <Button size="sm" variant="ghost" onClick={() => setMode("confirm")}>Delete</Button>
             </>
           )}
         </span>
       </div>
-      <p className="mt-2 text-sm break-words whitespace-pre-wrap">{entry.body}</p>
+      <p className="mt-2 text-sm break-words whitespace-pre-wrap"><LongText text={entry.body} /></p>
     </article>
   );
 }

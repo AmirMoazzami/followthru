@@ -40,13 +40,22 @@ Text and answers for Google Play and the App Store. Check it before submitting: 
 ## Still needed
 
 - The final name. "Follow Thru" is about to be a registered US trademark for goal and habit apps (serial 50034222), and "Follow Through" already is one for a phone app (registration 8207532).
-- New screenshots: the ones in `docs/store` show the dark theme and the old name
-- Screenshots of the two watch apps (Wear OS, Apple Watch), taken on a real watch or simulator
+- Screenshots of the Apple Watch app
+- Pictures with the new name, if the name changes. The listing's name, text and pictures can change at any time, the Android application id (`com.advizion.goals`) never.
 
 ## Ready in `docs/store`
 
-- `iphone-6.9` (1320 × 2868), `ipad-13` (2064 × 2752), `play-phone` (1080 × 1920), `play-feature-graphic.png` (1024 × 500)
+- `iphone-6.9` (1320 × 2868), `ipad-13` (2064 × 2752), `play-phone` (1080 × 1920), `play-watch` (454 × 454), `play-feature-graphic.png` (1024 × 500), `play-icon-512.png`
 - Taken from the app with sample data. The demo label and time machine are hidden, because real accounts don't have them. The coach's answer there is the one written without an AI.
+
+## Google Play, step by step
+
+1. **Create app:** the name above, English (US), App, Free. Tick the two declarations after reading them.
+2. **Test and release → Internal testing → Create release:** upload the phone bundle, add your own Google address as a tester, start the rollout. The link on the Testers tab installs it within minutes, without a review.
+3. **Advanced settings → Form factors → Add → Wear OS:** then make a release for the watch bundle in the Wear OS track. Watch pictures are in `docs/store/play-watch`.
+4. **App content:** privacy policy, app access (reviewer account below), ads: no, target age: 18 and over, data safety and content rating with the answers above. In the content rating, describe the deposit as it is. Don't answer "no" to a money question to get through.
+5. **Main store listing:** the text above, `play-icon-512.png`, `play-feature-graphic.png` and `play-phone`.
+6. **Closed testing**, then **Production.** An organization account can go straight to production. A personal one needs the 12 testers first.
 
 ## Rules to know
 

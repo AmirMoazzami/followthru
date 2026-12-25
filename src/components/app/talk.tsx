@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
+import { say, useDraft } from "@/lib/client/drafts";
 import type { TalkResult } from "@/lib/types";
 
 const refresh = () => Promise.all(["/api/todos", "/api/memories", "/api/journal"].map((key) => mutate(key)));
@@ -59,7 +60,7 @@ export function TalkOutcome({ result, onUndone }: { result: TalkResult; onUndone
 /** Always one tap away: say what changed, what to remember or what to plan. */
 export function TalkButton() {
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft("talk");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TalkResult | null>(null);
 
@@ -108,15 +109,15 @@ export function TalkButton() {
               {result && <TalkOutcome result={result} onUndone={() => setResult(null)} />}
               <Textarea
                 value={text}
-                onChange={(e) => setText(e.target.value.slice(0, 5000))}
+                onChange={(e) => setText(e.target.value)}
                 placeholder="What changed? What should I remember?"
                 aria-label="What should change?"
-                className="min-h-20"
+                className="max-h-[40dvh] min-h-20"
               />
               <Button type="submit" size="xl" className="w-full" disabled={busy || text.trim() === ""}>
                 {busy ? <Loader2 className="animate-spin" /> : <Send />} {busy ? "Working on it…" : "Do it"}
               </Button>
-              <MicButton big disabled={busy} onText={(said) => void send(said)} />
+              <MicButton big disabled={busy} onText={(said) => void send(say(said)(text))} onLeave={(said) => setText(say(said))} />
             </form>
           </div>
         </DrawerContent>

@@ -1,6 +1,8 @@
 export const APP_NAME = "FollowThru";
 /** Shown on the privacy page. Both app stores want a monitored address here before release. */
 export const SUPPORT_EMAIL: string | null = "info@advizion.ai";
+/** An hour of fast talking fits. For journal entries, notes, and what is said to the planner or the coach. */
+export const LONG_TEXT = 100_000;
 export const PLATFORM_FEE_PERCENT = 30;
 export const MIN_STAKE_CENTS = 500;
 export const MAX_STAKE_CENTS = 100_000;

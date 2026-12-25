@@ -1,13 +1,14 @@
 import "server-only";
 import { DateTime } from "luxon";
 import { z } from "zod";
+import { LONG_TEXT } from "@/lib/catalog";
 import type { JournalEntryView } from "@/lib/types";
 import { iso, sql } from "./db";
 import { HttpError } from "./http";
 import { newId } from "./ids";
 
 export const journalSchema = z.object({
-  body: z.string().trim().min(1, "Write something first").max(5000),
+  body: z.string().trim().min(1, "Write something first").max(LONG_TEXT, "That's too long for one entry. Split it in two."),
   mood: z.number().int().min(1).max(5).nullable().default(null),
 });
 

@@ -11,7 +11,9 @@ export class HttpError extends Error {
   }
 }
 
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY = 64 * 1024;
+/** Room for LONG_TEXT, also when half of it is quotes and line breaks. */
+export const LONG_BODY = 256 * 1024;
 
 export function route<C>(handler: (request: Request, context: C) => Promise<Response>) {
   return async (request: Request, context: C): Promise<Response> => {
@@ -33,9 +35,9 @@ export function route<C>(handler: (request: Request, context: C) => Promise<Resp
   };
 }
 
-export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+export async function readJson<T>(request: Request, schema: z.ZodType<T>, longest = MAX_BODY): Promise<T> {
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "Request is too large.");
+  if (text.length > longest) throw new HttpError(413, "Request is too large.");
   let data: unknown = {};
   if (text.trim() !== "") {
     try {

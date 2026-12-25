@@ -197,7 +197,7 @@ npx cap open android   # or ios
 
 `CAP_SERVER_URL` is the deployed site. The shell does not bundle the app, because payments, sign-in, and the coach are server-side. For an Android emulator pointed at this machine: `CAP_SERVER_URL=http://10.0.2.2:4877`.
 
-Bundle id: `com.advizion.followthru`.
+iPhone bundle id: `com.advizion.followthru`. Android application id, phone and watch: `com.advizion.goals`. Google Play fixes it with the first upload, so it leaves out the name.
 
 This cloud environment is Linux and has no Xcode. On a Mac, after the site is deployed:
 
