@@ -2,17 +2,26 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Send, Sparkles } from "lucide-react";
+import { ClipboardCheck, Loader2, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { TurnOnAi } from "@/components/app/ai-permission";
+import { LongText } from "@/components/app/long-text";
+import { MicButton } from "@/components/app/mic-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api, errorMessage } from "@/lib/client/api";
+import { say, useDraft } from "@/lib/client/drafts";
 import { useChallenges, useCoach } from "@/lib/client/hooks";
 import { haptic } from "@/lib/client/native";
-import type { CoachMessageView } from "@/lib/types";
+import type { CoachMessageView, PublicConfig } from "@/lib/types";
+
+type CoachProvider = PublicConfig["coachProvider"];
+
+const EMPTY_CHAT: { messages: CoachMessageView[]; provider: CoachProvider } = { messages: [], provider: "builtin" };
 
 const PROMPTS = [
   "What should I do today?",
+  "What are my don'ts?",
   "I want to skip today.",
   "Should I order takeout?",
   "How am I doing?",
@@ -23,7 +32,11 @@ export function CoachScreen() {
   const params = useSearchParams();
   const { data, mutate } = useCoach();
   const { data: bets, mutate: refreshBets } = useChallenges();
-  const [draft, setDraft] = useState(params.get("prompt") === "quit" ? "I want to quit my bet." : "");
+  const [draft, setDraft] = useDraft("coach");
+  const quitting = params.get("prompt") === "quit";
+  useEffect(() => {
+    if (quitting) setDraft("I want to quit my goal.");
+  }, [quitting, setDraft]);
   const [sending, setSending] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const messages = data?.messages ?? [];
@@ -47,23 +60,32 @@ export function CoachScreen() {
       kind: checkin ? "checkin" : "chat",
       createdAt: new Date().toISOString(),
     };
+    // Mutating makes SWR drop a history request that is still in flight. When that happens
+    // before the first load, start from an empty chat and refetch once the reply is in.
+    let historyMissing = false;
     await mutate(
-      (current) => current && { ...current, messages: [...current.messages, optimistic] },
+      (current) => {
+        historyMissing = current === undefined;
+        const base = current ?? EMPTY_CHAT;
+        return { ...base, messages: [...base.messages, optimistic] };
+      },
       { revalidate: false },
     );
     try {
-      const res = await api<{ userMessage: CoachMessageView; reply: CoachMessageView; provider: string; checkedIn: number }>(
+      const res = await api<{ userMessage: CoachMessageView; reply: CoachMessageView; provider: CoachProvider; checkedIn: number }>(
         "/api/coach",
         { body: { message, checkin } },
       );
       await mutate(
-        (current) =>
-          current && {
-            ...current,
-            provider: res.provider as typeof current.provider,
-            messages: [...current.messages.filter((m) => m.id !== optimistic.id), res.userMessage, res.reply],
-          },
-        { revalidate: false },
+        (current) => ({
+          provider: res.provider,
+          messages: [
+            ...(current ?? EMPTY_CHAT).messages.filter((m) => m.id !== optimistic.id),
+            res.userMessage,
+            res.reply,
+          ],
+        }),
+        { revalidate: historyMissing },
       );
       if (res.checkedIn > 0) {
         void haptic("success");
@@ -79,15 +101,28 @@ export function CoachScreen() {
     }
   };
 
+  const feedback = async () => {
+    if (sending) return;
+    setSending(true);
+    try {
+      await api("/api/coach/feedback", { method: "POST" });
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+    await mutate();
+    setSending(false);
+  };
+
   return (
-    <div className="flex h-[calc(100dvh-12.5rem)] flex-col">
+    <div className="flex h-[calc(100dvh-12.5rem)] flex-col lg:mx-auto lg:h-[calc(100dvh-9rem)] lg:max-w-3xl">
       <div className="mb-3">
         <h1 className="text-2xl font-semibold tracking-tight">Coach</h1>
         <p className="text-sm text-muted-foreground">
           {data?.provider && data.provider !== "builtin"
-            ? "Ask anything. Your coach knows your bets, your deadlines and what's at stake."
-            : "Ask anything. Your coach works from your bets and deadlines."}
+            ? "Ask anything. Your coach knows your goals, your day and what you told it."
+            : "Ask anything. Your coach works from your goals and deadlines."}
         </p>
+        <TurnOnAi />
       </div>
 
       <div ref={scroller} className="flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
@@ -112,7 +147,12 @@ export function CoachScreen() {
               {message.kind === "checkin" && message.role === "user" && (
                 <p className="mb-1 text-[11px] font-semibold tracking-wide uppercase opacity-70">Daily check-in</p>
               )}
-              {message.content}
+              {message.kind !== "chat" && message.kind !== "checkin" && (
+                <p className="mb-1 text-[11px] font-semibold tracking-wide text-primary uppercase">
+                  {message.kind === "feedback" ? "Your day" : message.kind === "warning" ? "Watch out today" : "Checking in"}
+                </p>
+              )}
+              <LongText text={message.content} />
             </div>
           </div>
         ))}
@@ -137,6 +177,9 @@ export function CoachScreen() {
               <Sparkles /> Daily check-in
             </Button>
           )}
+          <Button size="sm" variant="secondary" className="shrink-0" disabled={sending} onClick={feedback}>
+            <ClipboardCheck /> Give me feedback on today
+          </Button>
           {PROMPTS.map((prompt) => (
             <Button key={prompt} size="sm" variant="secondary" className="shrink-0" disabled={sending} onClick={() => send(prompt, false)}>
               {prompt}
@@ -152,7 +195,7 @@ export function CoachScreen() {
         >
           <Textarea
             value={draft}
-            onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
+            onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -164,6 +207,7 @@ export function CoachScreen() {
             aria-label="Message your coach"
             className="max-h-32 min-h-12 flex-1 resize-none"
           />
+          <MicButton disabled={sending} onText={(said) => void send(say(said)(draft), false)} onLeave={(said) => setDraft(say(said))} />
           <Button type="submit" size="icon-lg" disabled={sending || draft.trim() === ""} aria-label="Send">
             {sending ? <Loader2 className="animate-spin" /> : <Send />}
           </Button>

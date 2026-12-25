@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 
-/** FollowThru brand palette ("Bet on yourself."), from `docs/watch-api.md`. */
+/** FollowThru brand palette, from `docs/watch-api.md`. */
 object Brand {
     val Background = Color(0xFF0A0A0B)
     val Surface = Color(0xFF1A1A1E)

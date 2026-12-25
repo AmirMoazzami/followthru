@@ -22,10 +22,10 @@ export function InboxScreen() {
   }, [data?.unread, mutate]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:mx-auto lg:max-w-2xl">
       <PageHeader
         title="Inbox"
-        subtitle={data?.unread ? `${data.unread} unread` : "Deadlines, penalties and payouts."}
+        subtitle={data?.unread ? `${data.unread} unread` : "Deadlines, missed days, penalties and payouts."}
         action={
           data && data.unread > 0 ? (
             <Button
@@ -82,7 +82,17 @@ export function InboxScreen() {
           );
           return (
             <li key={note.id}>
-              {note.challengeId ? <Link href={`/bets/${note.challengeId}`}>{inner}</Link> : inner}
+              {note.challengeId ? (
+                <Link href={`/goals/${note.challengeId}`}>{inner}</Link>
+              ) : note.kind.startsWith("todo_") || note.kind === "day_rebuilt" ? (
+                <Link href="/plan">{inner}</Link>
+              ) : note.kind === "coach_warning" ? (
+                <Link href="/focus">{inner}</Link>
+              ) : note.kind.startsWith("coach_") ? (
+                <Link href="/coach">{inner}</Link>
+              ) : (
+                inner
+              )}
             </li>
           );
         })}

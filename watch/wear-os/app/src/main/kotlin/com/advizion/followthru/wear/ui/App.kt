@@ -41,6 +41,8 @@ import com.advizion.followthru.wear.FollowThruViewModel
 import com.advizion.followthru.wear.R
 import com.advizion.followthru.wear.SessionState
 import com.advizion.followthru.wear.TodayUiState
+import com.advizion.followthru.wear.CheckIns
+import com.advizion.followthru.wear.data.DayAct
 import com.advizion.followthru.wear.data.Challenge
 import com.advizion.followthru.wear.data.PaymentMode
 import com.advizion.followthru.wear.data.QuickBetStatus
@@ -50,6 +52,8 @@ import com.advizion.followthru.wear.data.WatchOptions
 import com.advizion.followthru.wear.data.WatchTask
 import com.advizion.followthru.wear.ui.theme.Brand
 import com.advizion.followthru.wear.ui.theme.FollowThruTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val COACH_INPUT_KEY = "message"
 
@@ -103,16 +107,28 @@ private fun SignedIn(viewModel: FollowThruViewModel, userName: String?) {
     }
 
     val today by viewModel.today.collectAsStateWithLifecycle()
-    LaunchedEffect(today) {
-        val loaded = today as? TodayUiState.Loaded ?: return@LaunchedEffect
-        DeadlineAlarms.schedule(context, loaded.today)
+    val day by viewModel.day.collectAsStateWithLifecycle()
+    LaunchedEffect(day) {
+        val loaded = day ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) { CheckIns.sync(context, loaded) }
     }
 
     val navController = rememberSwipeDismissableNavController()
     SwipeDismissableNavHost(navController = navController, startDestination = "today") {
         composable("today") {
+            val talk = rememberTalkLauncher { said ->
+                viewModel.talk(said)
+                navController.navigate("day-result")
+            }
             TodayScreen(
                 state = today,
+                day = day,
+                onStartDay = {
+                    viewModel.startDay()
+                    navController.navigate("day-result")
+                },
+                onTodoClick = { todo -> navController.navigate("todo/${Uri.encode(todo.id)}") },
+                onTalk = talk,
                 onRetry = { viewModel.refreshToday(force = true) },
                 onTaskClick = { challenge, task ->
                     val route = if (task.kind == TaskKind.COACH) "coach" else "checkin"
@@ -124,6 +140,30 @@ private fun SignedIn(viewModel: FollowThruViewModel, userName: String?) {
                 },
                 onSettings = { navController.navigate("settings") },
                 onDeadlinePassed = { viewModel.refreshToday(force = true) },
+            )
+        }
+        composable(
+            route = "todo/{todoId}",
+            arguments = listOf(navArgument("todoId") { type = NavType.StringType }),
+        ) { entry ->
+            val todoId = Uri.decode(entry.arguments?.getString("todoId").orEmpty())
+            TodoScreen(
+                todo = day?.todos?.firstOrNull { it.id == todoId },
+                onAnswer = { answer ->
+                    viewModel.act(DayAct(action = answer, todoId = todoId))
+                    navController.navigate("day-result") { popUpTo("today") }
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable("day-result") {
+            DayResultScreen(
+                result = viewModel.dayAction.collectAsStateWithLifecycle().value,
+                onRetry = viewModel::retryDayAction,
+                onDone = {
+                    navController.popBackStack()
+                    viewModel.resetDayAction()
+                },
             )
         }
         composable(

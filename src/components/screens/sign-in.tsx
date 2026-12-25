@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { mutate } from "swr";
 import { Button } from "@/components/ui/button";
+import { EmailSignIn } from "@/components/screens/email-sign-in";
 import { ApiError, api } from "@/lib/client/api";
 import { useConfig, useMe } from "@/lib/client/hooks";
 import { isNative, localTimezone, nativeGoogleIdToken } from "@/lib/client/native";
@@ -46,6 +47,8 @@ export function SignInPanel() {
   const { data: config } = useConfig();
   const { data: me } = useMe();
   const buttonRef = useRef<HTMLDivElement>(null);
+  // Until the page's code runs, a tap would do nothing.
+  const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
   const [busy, setBusy] = useState<"google" | "demo" | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
 
@@ -131,24 +134,27 @@ export function SignInPanel() {
 
   return (
     <div className="w-full max-w-sm space-y-3" data-testid="sign-in">
-      {isNative() ? (
-        <Button size="xl" className="w-full" disabled={!googleConfigured || busy !== null} onClick={nativeGoogle}>
-          {busy === "google" && <Loader2 className="animate-spin" />}
-          Continue with Google
-        </Button>
-      ) : (
-        <div className="flex min-h-11 items-center justify-center">
-          {googleConfigured ? (
+      {config?.emailLoginEnabled && <EmailSignIn onSignedIn={enter} />}
+      {googleConfigured &&
+        (isNative() ? (
+          <Button
+            variant={config?.emailLoginEnabled ? "secondary" : "default"}
+            size="xl"
+            className="w-full"
+            disabled={busy !== null}
+            onClick={nativeGoogle}
+          >
+            {busy === "google" && <Loader2 className="animate-spin" />}
+            Continue with Google
+          </Button>
+        ) : (
+          <div className="flex min-h-11 items-center justify-center">
             <div ref={buttonRef} className={busy === "google" ? "pointer-events-none opacity-60" : undefined} />
-          ) : (
-            config && (
-              <p className="text-center text-sm text-muted-foreground">
-                Google sign-in isn&apos;t configured on this server yet.
-              </p>
-            )
-          )}
-          {googleConfigured && !googleReady && <span className="sr-only">Loading Google sign-in</span>}
-        </div>
+            {!googleReady && <span className="sr-only">Loading Google sign-in</span>}
+          </div>
+        ))}
+      {config && !config.emailLoginEnabled && !googleConfigured && (
+        <p className="text-center text-sm text-muted-foreground">Accounts aren&apos;t set up on this server yet.</p>
       )}
 
       {config?.demoLoginEnabled !== false && (
@@ -157,7 +163,7 @@ export function SignInPanel() {
           size="xl"
           className="w-full"
           onClick={demo}
-          disabled={busy !== null}
+          disabled={!ready || busy !== null}
           data-testid="demo-sign-in"
         >
           {busy === "demo" && <Loader2 className="animate-spin" />}
@@ -165,9 +171,11 @@ export function SignInPanel() {
         </Button>
       )}
       <p className="text-center text-xs text-muted-foreground">
-        {config?.paymentsLive
-          ? "Real stakes are charged by Stripe and refunded in full when you follow through."
-          : "Demo stakes are sample money. Nothing is charged until Stripe is connected."}
+        {config?.paymentsTest
+          ? "Test mode: deposits take Stripe's test cards, and no real money moves."
+          : config?.paymentsLive
+          ? "Deposits are charged by Stripe and refunded in full when you follow through."
+          : "Demo deposits are sample money. Nothing is charged until Stripe is connected."}
       </p>
     </div>
   );

@@ -2,7 +2,7 @@ import XCTest
 @testable import FollowThruCore
 
 final class PairingPollerTests: XCTestCase {
-    private let baseURL = URL(string: "https://followthru.example.com")!
+    private let baseURL = URL(string: "https://followthru.advizion.ai")!
     private let startPath = "/api/watch/pair/start"
     private let pollPath = "/api/watch/pair/poll"
 

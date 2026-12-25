@@ -30,6 +30,13 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-volt: var(--volt);
+  /* Lime can't be read on white, so as text, a line or an icon the brand color is a deep green. */
+  --text-color-primary: var(--primary-ink);
+  --border-color-primary: var(--primary-ink);
+  --ring-color-primary: var(--primary-ink);
+  --stroke-primary: var(--primary-ink);
+  /* Brighter as a dot or a tint than as text, so it does not look like the red. */
+  --background-color-warning: var(--warning-fill);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -39,7 +46,36 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root,
+:root {
+  --background: #f6f7f3;
+  --foreground: #16181a;
+  --card: #ffffff;
+  --card-foreground: #16181a;
+  --popover: #ffffff;
+  --popover-foreground: #16181a;
+  --primary: #b9ee2b;
+  --primary-ink: #456f0a;
+  --primary-foreground: #12160a;
+  --secondary: #eaece5;
+  --secondary-foreground: #16181a;
+  --muted: #f1f3ed;
+  --muted-foreground: #5b6066;
+  --accent: #e3e6dd;
+  --accent-foreground: #16181a;
+  --destructive: #c92a2a;
+  --border: rgb(20 24 16 / 11%);
+  --input: rgb(20 24 16 / 18%);
+  --ring: rgb(69 111 10 / 45%);
+  --success: #047857;
+  --warning: #a34b06;
+  --warning-fill: #f0a010;
+  --danger: #c92a2a;
+  --volt: #b9ee2b;
+  --radius: 0.75rem;
+  color-scheme: light;
+}
+
+/* Only the watch face: watches stay black. */
 .dark {
   --background: #0a0a0b;
   --foreground: #f5f5f5;
@@ -48,6 +84,7 @@
   --popover: #18181c;
   --popover-foreground: #f5f5f5;
   --primary: #c6f135;
+  --primary-ink: #c6f135;
   --primary-foreground: #0a0a0b;
   --secondary: #1d1d22;
   --secondary-foreground: #f5f5f5;
@@ -61,10 +98,27 @@
   --ring: rgb(198 241 53 / 55%);
   --success: #34d399;
   --warning: #fbbf24;
+  --warning-fill: #fbbf24;
   --danger: #f87171;
   --volt: #c6f135;
-  --radius: 0.75rem;
   color-scheme: dark;
+}
+
+/* The colors people can pick from Word Keeper on. The same values are in src/lib/reputation.ts. */
+[data-theme="tide"] {
+  --primary: #6cc7ff;
+  --primary-ink: #075985;
+  --ring: rgb(7 89 133 / 45%);
+}
+[data-theme="orchid"] {
+  --primary: #cfa6ff;
+  --primary-ink: #6b21a8;
+  --ring: rgb(107 33 168 / 45%);
+}
+[data-theme="rose"] {
+  --primary: #ff9fc6;
+  --primary-ink: #9d174d;
+  --ring: rgb(157 23 77 / 45%);
 }
 
 @layer base {
@@ -99,6 +153,6 @@
 
 @utility bg-glow {
   background-image:
-    radial-gradient(60rem 30rem at 50% -10rem, rgb(198 241 53 / 9%), transparent 70%),
-    radial-gradient(40rem 24rem at 100% 0%, rgb(52 211 153 / 6%), transparent 70%);
+    radial-gradient(60rem 30rem at 50% -10rem, color-mix(in srgb, var(--primary) 26%, transparent), transparent 70%),
+    radial-gradient(40rem 24rem at 100% 0%, rgb(52 211 153 / 12%), transparent 70%);
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
@@ -32,7 +33,9 @@ import com.advizion.followthru.wear.data.ChallengeStatus
 import com.advizion.followthru.wear.data.NextDeadline
 import com.advizion.followthru.wear.data.TaskKind
 import com.advizion.followthru.wear.data.TaskStatus
+import com.advizion.followthru.wear.data.WatchDay
 import com.advizion.followthru.wear.data.WatchTask
+import com.advizion.followthru.wear.data.WatchTodo
 import com.advizion.followthru.wear.ui.theme.Brand
 import java.time.Duration
 import java.time.Instant
@@ -41,6 +44,10 @@ import kotlinx.coroutines.delay
 @Composable
 fun TodayScreen(
     state: TodayUiState,
+    day: WatchDay?,
+    onStartDay: () -> Unit,
+    onTodoClick: (WatchTodo) -> Unit,
+    onTalk: () -> Unit,
     onRetry: () -> Unit,
     onTaskClick: (Challenge, WatchTask) -> Unit,
     onNewBet: () -> Unit,
@@ -57,6 +64,10 @@ fun TodayScreen(
         )
         is TodayUiState.Loaded -> TodayList(
             state = state,
+            day = day,
+            onStartDay = onStartDay,
+            onTodoClick = onTodoClick,
+            onTalk = onTalk,
             onRetry = onRetry,
             onTaskClick = onTaskClick,
             onNewBet = onNewBet,
@@ -69,6 +80,10 @@ fun TodayScreen(
 @Composable
 private fun TodayList(
     state: TodayUiState.Loaded,
+    day: WatchDay?,
+    onStartDay: () -> Unit,
+    onTodoClick: (WatchTodo) -> Unit,
+    onTalk: () -> Unit,
     onRetry: () -> Unit,
     onTaskClick: (Challenge, WatchTask) -> Unit,
     onNewBet: () -> Unit,
@@ -77,7 +92,8 @@ private fun TodayList(
 ) {
     val tick by rememberMinuteTicker()
     val serverNow = tick.plus(state.clockOffset)
-    val challenges = state.today.challenges
+    // The most money first.
+    val challenges = state.today.challenges.sortedByDescending { it.atStakeCents }
 
     // Once a deadline on screen passes, its task flips to overdue on the server: fetch again.
     val soonestDeadline = challenges.mapNotNull { parseInstantOrNull(it.nextDeadline?.dueAt) }.minOrNull()
@@ -93,7 +109,9 @@ private fun TodayList(
         state.refreshError?.let { error ->
             item(key = "refresh-error") { RefreshFailed(error, onRetry) }
         }
+        if (day != null && !day.started) item(key = "start-day") { StartDayButton(onStartDay) }
         if (challenges.isEmpty()) {
+            dayItems(day, onTodoClick, onTalk)
             item(key = "empty-title") {
                 Text(
                     text = stringResource(R.string.today_empty_title),
@@ -131,6 +149,7 @@ private fun TodayList(
                     }
                 }
             }
+            dayItems(day, onTodoClick, onTalk)
             item(key = "new-bet") {
                 Button(
                     onClick = onNewBet,
@@ -149,6 +168,13 @@ private fun TodayList(
             )
         }
     }
+}
+
+/** To-dos come after goals: the money comes first. */
+private fun ScalingLazyListScope.dayItems(day: WatchDay?, onTodoClick: (WatchTodo) -> Unit, onTalk: () -> Unit) {
+    if (day == null) return
+    items(day.todos, key = { "todo-${it.id}" }) { todo -> TodoButton(todo) { onTodoClick(todo) } }
+    item(key = "talk") { TalkButton(onTalk) }
 }
 
 @Composable

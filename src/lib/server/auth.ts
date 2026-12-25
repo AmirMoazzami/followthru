@@ -1,9 +1,11 @@
 import "server-only";
 import { IANAZone } from "luxon";
+import { aiState } from "./ai-choice";
 import { serverConfig, stripeEnabled } from "./config";
-import { iso, sql } from "./db";
+import { iso, sql, transaction } from "./db";
 import { HttpError, isHttps } from "./http";
 import { newId, newToken, sha256 } from "./ids";
+import { hasSavedCard } from "./stripe";
 import type { UserView } from "@/lib/types";
 
 export const SESSION_COOKIE = "ft_session";
@@ -15,11 +17,16 @@ export interface User {
   email: string;
   name: string;
   avatarUrl: string | null;
-  provider: "google" | "demo";
+  provider: "email" | "google" | "demo";
+  /** Can sign in with a password, whatever they used first. */
+  hasPassword: boolean;
   stripeCustomerId: string | null;
   stripePaymentMethodId: string | null;
+  /** Whether those two belong to live mode. Test and live don't share them. */
+  stripeLive: boolean | null;
   timezone: string;
   createdAt: string;
+  aiChoice: string | null;
 }
 
 export interface AuthContext {
@@ -35,10 +42,13 @@ type UserRow = {
   name: string;
   avatar_url: string | null;
   provider: string;
+  cognito_sub?: string | null;
   stripe_customer_id: string | null;
+  stripe_live: boolean | null;
   stripe_payment_method_id: string | null;
   timezone: string;
   created_at: unknown;
+  ai_choice: string | null;
 };
 
 export function mapUser(row: UserRow): User {
@@ -47,11 +57,14 @@ export function mapUser(row: UserRow): User {
     email: row.email,
     name: row.name,
     avatarUrl: row.avatar_url,
-    provider: row.provider === "demo" ? "demo" : "google",
+    provider: row.provider === "demo" || row.provider === "email" ? row.provider : "google",
+    hasPassword: Boolean(row.cognito_sub),
     stripeCustomerId: row.stripe_customer_id,
     stripePaymentMethodId: row.stripe_payment_method_id,
+    stripeLive: row.stripe_live,
     timezone: row.timezone,
     createdAt: iso(row.created_at) ?? new Date().toISOString(),
+    aiChoice: row.ai_choice,
   };
 }
 
@@ -62,10 +75,12 @@ export function userView(user: User): UserView {
     email: user.email,
     avatarUrl: user.avatarUrl,
     provider: user.provider,
+    hasPassword: user.hasPassword,
     timezone: user.timezone,
     paymentsLive: user.provider !== "demo" && stripeEnabled(),
-    hasSavedCard: user.stripePaymentMethodId !== null,
+    hasSavedCard: hasSavedCard(user),
     isAdmin: user.provider !== "demo" && serverConfig.adminEmails().includes(user.email.toLowerCase()),
+    ai: aiState(user.aiChoice),
   };
 }
 
@@ -174,19 +189,37 @@ export async function requireAuth(request: Request, opts: { allowWatch?: boolean
   return auth;
 }
 
-export async function upsertGoogleUser(
-  profile: { sub: string; email: string; name: string; picture: string | null },
-  timezone: string,
-): Promise<User> {
-  const rows = await sql<UserRow>(
-    `insert into users (id, email, name, avatar_url, provider, google_sub, timezone)
-     values ($1, $2, $3, $4, 'google', $5, $6)
-     on conflict (email, provider) do update
-       set name = excluded.name, avatar_url = excluded.avatar_url, google_sub = excluded.google_sub
-     returning *`,
-    [newId("usr"), profile.email, profile.name, profile.picture, profile.sub, timezone],
-  );
-  return mapUser(rows[0]);
+export interface SignInProfile {
+  sub: string;
+  /** Must already be verified by the provider: it is what links the two ways of signing in. */
+  email: string;
+  name: string;
+  picture: string | null;
+}
+
+/** One person, one account: the same verified email is the same user, by Google or by email and password. */
+export async function upsertUser(provider: "google" | "email", profile: SignInProfile, timezone: string): Promise<User> {
+  const subColumn = provider === "google" ? "google_sub" : "cognito_sub";
+  return transaction(async (q) => {
+    await q("select pg_advisory_xact_lock(hashtext($1))", [profile.email]);
+    const [found] = await q<UserRow>(
+      `select * from users where provider <> 'demo' and (${subColumn} = $1 or email = $2)
+        order by (${subColumn} = $1) desc nulls last, created_at limit 1`,
+      [profile.sub, profile.email],
+    );
+    const [row] = found
+      ? await q<UserRow>(
+          `update users set ${subColumn} = $2, name = coalesce(nullif(name, ''), $3), avatar_url = coalesce($4, avatar_url)
+            where id = $1 returning *`,
+          [found.id, profile.sub, profile.name, profile.picture],
+        )
+      : await q<UserRow>(
+          `insert into users (id, email, name, avatar_url, provider, ${subColumn}, timezone)
+           values ($1, $2, $3, $4, $5, $6, $7) returning *`,
+          [newId("usr"), profile.email, profile.name, profile.picture, provider, profile.sub, timezone],
+        );
+    return mapUser(row);
+  });
 }
 
 export async function createDemoUser(timezone: string): Promise<User> {

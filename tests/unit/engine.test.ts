@@ -30,6 +30,10 @@ function challenge(overrides: Partial<EngineChallenge> = {}): EngineChallenge {
     latePenaltyPct: 5,
     lifelines: 1,
     forfeitedCents: 0,
+    forfeitPlan: "all",
+    forfeitSteps: 3,
+    forfeitPct: 10,
+    takenDates: [],
     activatedAt: DateTime.fromISO("2026-11-30T20:00", { zone: TZ }).toUTC().toISO(),
     clockOffsetMinutes: 0,
     ...overrides,
@@ -127,6 +131,39 @@ describe("evaluateChallenge", () => {
 
   it("ignores bets that are not active", () => {
     expect(evaluateChallenge(challenge({ status: "quit" }), [run], [], at("2026-12-02T08:00"))).toEqual([]);
+  });
+});
+
+describe("how the deposit is taken", () => {
+  const coach: EngineTask = { ...run, id: "tk_coach", kind: "coach", title: "Coach", dueMinutes: 21 * 60 };
+  const missAll = (c: EngineChallenge, until: string) =>
+    evaluateChallenge(c, [run], [], at(until)).flatMap((a) =>
+      a.type === "take" ? [`${a.localDate.slice(8)} ${a.amountCents}`] : a.type === "fail" || a.type === "complete" ? [`${a.type} ${a.remainingCents}`] : [],
+    );
+  const base = { latePenaltyPct: 0, days: 10 };
+
+  it("counts a missed day once, however many tasks were missed", () => {
+    const actions = evaluateChallenge(challenge(base), [run, coach], [], at("2026-12-02T06:00"));
+    expect(actions.filter((a) => a.type === "missed").map((a) => a.strikes)).toEqual([1, 1]);
+    expect(actions.some((a) => a.type === "fail")).toBe(false);
+  });
+
+  it("takes it in steps after the lifelines, and the last step ends the goal with every cent", () => {
+    const c = challenge({ ...base, forfeitPlan: "steps", forfeitSteps: 3 });
+    expect(missAll(c, "2026-12-02T06:00")).toEqual([]);
+    expect(missAll(c, "2026-12-08T06:00")).toEqual(["02 3333", "03 3334", "fail 3333"]);
+  });
+
+  it("takes a share for every missed day and refunds the rest at the end", () => {
+    const c = challenge({ ...base, days: 4, lifelines: 0, forfeitPlan: "daily", forfeitPct: 20 });
+    expect(missAll(c, "2026-12-05T00:01")).toEqual(["01 2000", "02 2000", "03 2000", "04 2000", "complete 2000"]);
+    expect(missAll({ ...c, days: 10 }, "2026-12-09T06:00").at(-1)).toBe("fail 0");
+  });
+
+  it("never takes the same day twice", () => {
+    const rows = [done("tk_run", "2026-12-01", "missed")];
+    const c = challenge({ ...base, lifelines: 0, forfeitPlan: "daily", takenDates: ["2026-12-01"], forfeitedCents: 1_000 });
+    expect(evaluateChallenge(c, [run], rows, at("2026-12-02T06:00"))).toEqual([]);
   });
 });
 

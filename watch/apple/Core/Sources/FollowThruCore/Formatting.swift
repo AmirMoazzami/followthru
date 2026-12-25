@@ -77,7 +77,7 @@ public enum PairingCode {
 
 /// User-facing copy shared by the quick-bet flow.
 public enum BetCopy {
-    /// "Stake $50 for 14 days. Quit or fail and it goes to American Cancer Society (70%) and FollowThru (30%)."
+    /// "Deposit $50 for 14 days. Quit or fail and it goes to American Cancer Society (70%) and FollowThru (30%)."
     public static func confirmation(
         stakeCents: Int,
         days: Int,
@@ -88,7 +88,7 @@ public enum BetCopy {
         let fee = min(max(platformFeePercent, 0), 100)
         let stake = Money.format(cents: stakeCents, currency: currency)
         let dayWord = days == 1 ? "day" : "days"
-        return "Stake \(stake) for \(days) \(dayWord). Quit or fail and it goes to \(charityName) (\(100 - fee)%) and FollowThru (\(fee)%)."
+        return "Deposit \(stake) for \(days) \(dayWord). Quit or fail and it goes to \(charityName) (\(100 - fee)%) and FollowThru (\(fee)%)."
     }
 
     public static func paymentNote(for mode: PaymentMode) -> String {

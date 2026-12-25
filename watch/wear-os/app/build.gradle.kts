@@ -1,13 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The same upload key as the phone app: watch and phone ship under one Play listing.
+val keystoreFile = rootProject.file("../../android/keystore.properties")
+val keystoreProperties = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use(::load) }
+
 // Set in gradle.properties, ~/.gradle/gradle.properties, with -PfollowthruApiBaseUrl=... or the
 // ORG_GRADLE_PROJECT_followthruApiBaseUrl environment variable.
 val apiBaseUrl: String = providers.gradleProperty("followthruApiBaseUrl")
-    .orElse("https://followthru.example.com")
+    .orElse("https://followthru.advizion.ai")
     .get()
     .trim()
     .trimEnd('/')
@@ -23,12 +29,13 @@ android {
 
     defaultConfig {
         // Same applicationId as the phone app so both ship under one Play listing.
-        applicationId = "com.advizion.followthru"
+        applicationId = "com.advizion.goals"
         minSdk = 30
         // Targeting 37 would put 10.0.2.2 behind Android 17's ACCESS_LOCAL_NETWORK runtime
         // permission, which breaks the emulator -> local dev server workflow.
         targetSdk = 36
-        versionCode = 1
+        // Play wants a different number for every app in the listing. The phone app counts from 1.
+        versionCode = 1_000_001
         versionName = "1.0.0"
 
         buildConfigField(
@@ -38,8 +45,20 @@ android {
         )
     }
 
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

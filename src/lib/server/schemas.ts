@@ -4,6 +4,10 @@ import {
   CATEGORIES,
   CHARITIES,
   DEFAULT_COACH_DUE_MINUTES,
+  DEFAULT_FORFEIT_PCT,
+  DEFAULT_FORFEIT_STEPS,
+  FORFEIT_PCT_OPTIONS,
+  FORFEIT_STEP_OPTIONS,
   LATE_PENALTY_OPTIONS,
   LIFELINE_OPTIONS,
   MAX_STAKE_CENTS,
@@ -14,6 +18,7 @@ import {
   WATCH_DURATIONS,
   WATCH_STAKES_CENTS,
 } from "@/lib/catalog";
+import { EXTRA_LIFELINES } from "@/lib/reputation";
 
 const charityId = z.string().refine((id) => CHARITIES.some((c) => c.id === id), "Unknown charity");
 const minutesOfDay = z.number().int().min(0).max(1439);
@@ -49,7 +54,19 @@ export const createChallengeSchema = z.object({
   lifelines: z
     .number()
     .int()
-    .refine((v) => LIFELINE_OPTIONS.includes(v), "Unsupported lifelines"),
+    .refine((v) => LIFELINE_OPTIONS.includes(v) || v === EXTRA_LIFELINES, "Unsupported lifelines"),
+  rigid: z.boolean().default(false),
+  forfeitPlan: z.enum(["all", "steps", "daily"]).default("all"),
+  forfeitSteps: z
+    .number()
+    .int()
+    .refine((v) => FORFEIT_STEP_OPTIONS.includes(v), "Unsupported number of steps")
+    .default(DEFAULT_FORFEIT_STEPS),
+  forfeitPct: z
+    .number()
+    .int()
+    .refine((v) => FORFEIT_PCT_OPTIONS.includes(v), "Unsupported daily share")
+    .default(DEFAULT_FORFEIT_PCT),
   charityId,
   timezone: z.string().max(64).optional(),
 });
@@ -63,7 +80,7 @@ export const quickBetSchema = z.object({
   stakeCents: z
     .number()
     .int()
-    .refine((v) => WATCH_STAKES_CENTS.includes(v), "Unsupported stake"),
+    .refine((v) => WATCH_STAKES_CENTS.includes(v), "Unsupported deposit"),
   charityId,
   startTomorrow: z.boolean().default(true),
 });

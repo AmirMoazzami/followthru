@@ -115,6 +115,34 @@ describe("bet lifecycle against Postgres", () => {
     await expect(quitChallenge(user.id, id)).rejects.toMatchObject({ status: 409 });
   });
 
+  it("takes the deposit in steps with a warning each time, and never gives a step back", async () => {
+    const { user, id, bundle } = await startBet({ days: 5, lifelines: 0, latePenaltyPct: 0, coachCheckIn: false, forfeitPlan: "steps", forfeitSteps: 4 });
+    const run = bundle.tasks[0];
+    await timeTravel(user.id, id, "next_day");
+    await timeTravel(user.id, id, "next_day");
+    let view = buildView((await loadBundle(id))!);
+    expect(view).toMatchObject({ status: "active", atStakeCents: 7_500, forfeitedCents: 2_500, nextMissCents: 2_500 });
+    for (let d = 0; d < 4; d++) {
+      expect((await checkInTask(user.id, id, run.id)).status).toBe("done");
+      await timeTravel(user.id, id, "next_day");
+    }
+    view = buildView((await loadBundle(id))!);
+    expect(view).toMatchObject({ status: "completed", refundedCents: 7_500 });
+    expect((await ledgerFor(id)).map((l) => [l.kind, l.amountCents, l.charityCents])).toEqual([
+      ["stake", 10_000, 0], ["forfeit", 2_500, 1_750], ["refund", 7_500, 0],
+    ]);
+    const [note] = await sql<{ body: string }>("select body from notifications where user_id = $1 and kind = 'taken'", [user.id]);
+    expect(note.body).toContain("$25 taken (step 1 of 4) and it doesn't come back. $75 is still yours. Your next missed day takes $25.");
+  });
+
+  it("has no way out of a rigid goal once the deposit is in", async () => {
+    const { user, id } = await startBet({ rigid: true });
+    await expect(quitChallenge(user.id, id)).rejects.toMatchObject({ status: 403 });
+    expect(buildView((await loadBundle(id))!)).toMatchObject({ status: "active", rigid: true, atStakeCents: 10_000 });
+    const draft = await createChallenge(user, { ...input, rigid: true });
+    expect(await quitChallenge(user.id, draft.challenge.id)).toBe("cancelled");
+  });
+
   it("does not let one user touch another user's bet", async () => {
     const { id, bundle } = await startBet();
     const stranger = await createDemoUser(TZ);

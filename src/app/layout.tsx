@@ -16,18 +16,18 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "FollowThru: bet on yourself",
+    default: "FollowThru: deposit money, reach your goal, get it back",
     template: "%s · FollowThru",
   },
   description:
     "Put money on your goal. Follow through and get every cent back. Slack off or quit and it goes to cancer research.",
   applicationName: "FollowThru",
-  appleWebApp: { capable: true, title: "FollowThru", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "FollowThru", statusBarStyle: "default" },
   formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0b",
+  themeColor: "#f6f7f3",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -35,10 +35,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <TooltipProvider>{children}</TooltipProvider>
-        <Toaster theme="dark" position="top-center" richColors closeButton />
+        {/* Below the 3.5rem header, so a reminder never covers its buttons. */}
+        <Toaster
+          theme="light"
+          position="top-center"
+          richColors
+          closeButton
+          offset={{ top: "calc(env(safe-area-inset-top) + 4.25rem)" }}
+          mobileOffset={{ top: "calc(env(safe-area-inset-top) + 4.25rem)" }}
+        />
       </body>
     </html>
   );

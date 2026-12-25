@@ -4,7 +4,7 @@ import {
   createSession,
   safeTimezone,
   sessionCookie,
-  upsertGoogleUser,
+  upsertUser,
   userView,
 } from "@/lib/server/auth";
 import { verifyGoogleIdToken } from "@/lib/server/google";
@@ -21,7 +21,7 @@ export const POST = route(async (request) => {
   await rateLimit(`google:${clientIp(request)}`, 30, 600);
   const body = await readJson(request, schema);
   const profile = await verifyGoogleIdToken(body.credential);
-  const user = await upsertGoogleUser(profile, safeTimezone(body.timezone));
+  const user = await upsertUser("google", profile, safeTimezone(body.timezone));
   const session = await createSession(user.id, "app");
   return Response.json(
     { user: userView(user) },

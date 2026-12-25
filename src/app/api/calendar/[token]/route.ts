@@ -11,7 +11,7 @@ export const GET = route(async (_request, { params }: Context) => {
   const bundle = await loadBundleByCalendarToken(token);
   if (!bundle) throw new HttpError(404, "Calendar not found.");
   const view = buildView(bundle);
-  const slug = view.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "bet";
+  const slug = view.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "goal";
   return new Response(buildIcs(view), {
     headers: {
       "content-type": "text/calendar; charset=utf-8",

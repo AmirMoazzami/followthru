@@ -35,7 +35,7 @@ async function deliver(list: NewNotification[]) {
   }
 }
 
-/** Sends push notifications after the response so the request isn't held up by APNs/FCM. */
+/** Sends push notifications after the response so the request isn't held up by APNs. */
 export function deliverLater(list: NewNotification[]) {
   if (list.length === 0) return;
   try {

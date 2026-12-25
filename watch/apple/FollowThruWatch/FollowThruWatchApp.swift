@@ -9,6 +9,9 @@ struct FollowThruWatchApp: App {
             RootView()
                 .environmentObject(model)
         }
+        #if os(watchOS)
+        .backgroundTask(.appRefresh("check-ins")) { await model.backgroundRefresh() }
+        #endif
     }
 }
 
@@ -28,6 +31,10 @@ struct RootView: View {
                 CheckInView(challengeId: challengeId, taskId: taskId)
             case .coach(let challengeId, let taskId):
                 CoachView(challengeId: challengeId, taskId: taskId)
+            case .todo(let id):
+                TodoView(id: id)
+            case .talk:
+                TalkView()
             case .bet:
                 QuickBetView()
             case .settings:

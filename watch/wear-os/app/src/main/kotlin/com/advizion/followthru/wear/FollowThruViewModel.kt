@@ -12,12 +12,14 @@ import com.advizion.followthru.wear.data.ApiException
 import com.advizion.followthru.wear.data.BetTemplate
 import com.advizion.followthru.wear.data.Charity
 import com.advizion.followthru.wear.data.CheckInResult
+import com.advizion.followthru.wear.data.DayAct
 import com.advizion.followthru.wear.data.PairStartResponse
 import com.advizion.followthru.wear.data.PairStatus
 import com.advizion.followthru.wear.data.QuickBetRequest
 import com.advizion.followthru.wear.data.QuickBetResponse
 import com.advizion.followthru.wear.data.TodayPayload
 import com.advizion.followthru.wear.data.TokenStore
+import com.advizion.followthru.wear.data.WatchDay
 import com.advizion.followthru.wear.data.WatchOptions
 import com.advizion.followthru.wear.ui.parseInstantOrNull
 import java.io.IOException
@@ -100,6 +102,13 @@ class FollowThruViewModel(
     private val _today = MutableStateFlow<TodayUiState>(TodayUiState.Loading)
     val today: StateFlow<TodayUiState> = _today.asStateFlow()
 
+    /** Null until it loads, and with a server that doesn't have a day plan yet. */
+    private val _day = MutableStateFlow<WatchDay?>(null)
+    val day: StateFlow<WatchDay?> = _day.asStateFlow()
+
+    private val _dayAction = MutableStateFlow<Async<WatchDay>>(Async.Idle)
+    val dayAction: StateFlow<Async<WatchDay>> = _dayAction.asStateFlow()
+
     private val _checkIn = MutableStateFlow<Async<CheckInResult>>(Async.Idle)
     val checkIn: StateFlow<Async<CheckInResult>> = _checkIn.asStateFlow()
 
@@ -123,6 +132,8 @@ class FollowThruViewModel(
     private var todayJob: Job? = null
     private var lastTodayFetchAt = 0L
     private var lastCoachMessage: String? = null
+    private var dayJob: Job? = null
+    private var lastDayAction: (suspend () -> WatchDay)? = null
 
     init {
         viewModelScope.launch {
@@ -243,6 +254,7 @@ class FollowThruViewModel(
      */
     fun refreshToday(force: Boolean = false) {
         if (_session.value !is SessionState.SignedIn) return
+        refreshDay()
         val current = _today.value
         if (force) {
             todayJob?.cancel()
@@ -297,6 +309,57 @@ class FollowThruViewModel(
 
     private fun applyTodayOrRefresh(payload: TodayPayload?) {
         if (payload != null) applyToday(payload) else refreshToday(force = true)
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The day
+    // -----------------------------------------------------------------------------------------
+
+    private fun refreshDay() {
+        if (dayJob?.isActive == true) return
+        dayJob = viewModelScope.launch {
+            try {
+                _day.value = api.day()
+            } catch (e: ApiException) {
+                // Goals still show without the day, and refreshToday reports connection trouble.
+            }
+        }
+    }
+
+    fun startDay() = runDayAction { api.startDay() }
+
+    fun act(act: DayAct) = runDayAction { api.act(act) }
+
+    fun talk(said: String) {
+        val text = clampCoachMessage(said)
+        if (text.isNotEmpty()) runDayAction { api.talk(text) }
+    }
+
+    fun retryDayAction() {
+        lastDayAction?.let(::runDayAction)
+    }
+
+    fun resetDayAction() {
+        if (_dayAction.value !is Async.Loading) _dayAction.value = Async.Idle
+    }
+
+    private fun runDayAction(action: suspend () -> WatchDay) {
+        if (_dayAction.value is Async.Loading) return
+        lastDayAction = action
+        dayJob?.cancel()
+        _dayAction.value = Async.Loading
+        viewModelScope.launch {
+            _dayAction.value = try {
+                val next = action()
+                _day.value = next
+                Async.Success(next)
+            } catch (e: ApiException.Unauthorized) {
+                signOut()
+                Async.Idle
+            } catch (e: ApiException) {
+                Async.Failure(e.toUiError())
+            }
+        }
     }
 
     // -----------------------------------------------------------------------------------------
@@ -470,6 +533,10 @@ class FollowThruViewModel(
 
     private fun resetSignedInState() {
         todayJob?.cancel()
+        dayJob?.cancel()
+        _day.value = null
+        _dayAction.value = Async.Idle
+        lastDayAction = null
         _today.value = TodayUiState.Loading
         _checkIn.value = Async.Idle
         _coach.value = Async.Idle

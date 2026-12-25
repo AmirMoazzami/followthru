@@ -62,3 +62,8 @@ watch/**/.build/
 watch/**/.gradle/
 watch/**/build/
 watch/**/local.properties
+
+# Google Play upload key
+keystore.properties
+*.jks
+*.keystore

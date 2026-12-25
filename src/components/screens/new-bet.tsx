@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, Lock, Sparkles, Trash2, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,14 +14,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { PaymentDrawer } from "@/components/app/payment-drawer";
 import { PageHeader } from "@/components/app/bits";
 import { api, errorMessage } from "@/lib/client/api";
-import { useMe } from "@/lib/client/hooks";
+import { useMe, useProfile } from "@/lib/client/hooks";
+import { EXTRA_LIFELINES, EXTRA_LIFELINE_MIN_DAYS, hasPerk } from "@/lib/reputation";
 import { localTimezone } from "@/lib/client/native";
 import {
   CATEGORIES,
   CHARITIES,
   DEFAULT_CHARITY_ID,
   DEFAULT_COACH_DUE_MINUTES,
+  DEFAULT_FORFEIT_PCT,
+  DEFAULT_FORFEIT_STEPS,
   DURATION_OPTIONS,
+  FORFEIT_PCT_OPTIONS,
+  FORFEIT_STEP_OPTIONS,
   LATE_PENALTY_OPTIONS,
   LIFELINE_OPTIONS,
   MAX_STAKE_CENTS,
@@ -33,6 +38,7 @@ import {
   TEMPLATES,
   type CategoryId,
 } from "@/lib/catalog";
+import { forfeitRule, type ForfeitPlan } from "@/lib/forfeit";
 import { formatMinutes, formatMoney, minutesToTimeInput, plural, timeInputToMinutes } from "@/lib/format";
 import type { ChallengeView } from "@/lib/types";
 
@@ -44,7 +50,7 @@ interface DraftTask {
 }
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
-const STEP_LABELS = ["Goal", "Tasks", "Rules", "Stake", "Review"];
+const STEP_LABELS = ["Goal", "Tasks", "Rules", "Deposit", "Review"];
 
 function Chip({
   selected,
@@ -71,6 +77,25 @@ function Chip({
   );
 }
 
+/** One of a few choices that need a sentence each. */
+function Choice({ selected, onClick, title, children }: { selected: boolean; onClick: () => void; title: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={
+        selected
+          ? "w-full rounded-xl bg-primary/10 p-3 text-left ring-2 ring-primary"
+          : "w-full rounded-xl bg-card p-3 text-left ring-1 ring-border hover:ring-primary/40"
+      }
+    >
+      <span className="flex items-center gap-2 font-medium">{title}</span>
+      <span className="mt-0.5 block text-xs text-muted-foreground">{children}</span>
+    </button>
+  );
+}
+
 export function NewBetWizard() {
   const router = useRouter();
   const params = useSearchParams();
@@ -92,11 +117,16 @@ export function NewBetWizard() {
   const [customDays, setCustomDays] = useState("");
   const [startOption, setStartOption] = useState<"today" | "tomorrow">("tomorrow");
   const [latePenalty, setLatePenalty] = useState(5);
-  const [lifelines, setLifelines] = useState(1);
+  const [pickedLifelines, setLifelines] = useState(1);
   const [stakeCents, setStakeCents] = useState(10_000);
   const [customStake, setCustomStake] = useState("");
   const [charityId, setCharityId] = useState(DEFAULT_CHARITY_ID);
+  const [rigid, setRigid] = useState(false);
+  const [forfeitPlan, setForfeitPlan] = useState<ForfeitPlan>("steps");
+  const [forfeitSteps, setForfeitSteps] = useState(DEFAULT_FORFEIT_STEPS);
+  const [forfeitPct, setForfeitPct] = useState(DEFAULT_FORFEIT_PCT);
   const [agreed, setAgreed] = useState(false);
+  const [noWayOut, setNoWayOut] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ChallengeView | null>(null);
@@ -105,6 +135,14 @@ export function NewBetWizard() {
   const charity = CHARITIES.find((c) => c.id === charityId) ?? CHARITIES[0];
   const penaltyCents = Math.round((stakeCents * latePenalty) / 100);
   const platformCut = Math.round((stakeCents * PLATFORM_FEE_PERCENT) / 100);
+
+  // The 4th lifeline is earned, and only fits a longer goal.
+  const { data: profile } = useProfile();
+  const earnedLifeline = profile !== undefined && hasPerk(profile.score, "lifeline");
+  const lifelineOptions = earnedLifeline && days >= EXTRA_LIFELINE_MIN_DAYS ? [...LIFELINE_OPTIONS, EXTRA_LIFELINES] : LIFELINE_OPTIONS;
+  const lifelines = Math.min(pickedLifelines, Math.max(...lifelineOptions));
+
+  const rule = forfeitRule({ stakeCents, lifelines, forfeitPlan, forfeitSteps, forfeitPct });
 
   const applyTemplate = (id: string) => {
     const template = TEMPLATES.find((t) => t.id === id);
@@ -141,13 +179,13 @@ export function NewBetWizard() {
     if (step === 0 && title.trim().length < 3) return toast.error("Give your goal at least a few words.");
     if (step === 1 && !validTasks) return toast.error("Every task needs a name and at least one day.");
     if (step === 3 && (stakeCents < MIN_STAKE_CENTS || stakeCents > MAX_STAKE_CENTS)) {
-      return toast.error(`Stake between ${formatMoney(MIN_STAKE_CENTS)} and ${formatMoney(MAX_STAKE_CENTS)}.`);
+      return toast.error(`Deposit between ${formatMoney(MIN_STAKE_CENTS)} and ${formatMoney(MAX_STAKE_CENTS)}.`);
     }
     setStep((s) => Math.min(s + 1, 4));
   };
 
   const create = async () => {
-    if (!agreed) return;
+    if (!agreed || (rigid && !noWayOut)) return;
     setCreating(true);
     try {
       const res = await api<{ challenge: ChallengeView }>("/api/challenges", {
@@ -163,6 +201,10 @@ export function NewBetWizard() {
           stakeCents,
           latePenaltyPct: latePenalty,
           lifelines,
+          rigid,
+          forfeitPlan,
+          forfeitSteps,
+          forfeitPct,
           charityId,
           timezone: localTimezone(),
         },
@@ -181,17 +223,19 @@ export function NewBetWizard() {
       ["Goal", title || "—"],
       ["Length", plural(days, "day")],
       ["Starts", startOption === "today" ? "Today" : "Tomorrow"],
-      ["Stake", formatMoney(stakeCents)],
+      ["Deposit", formatMoney(stakeCents)],
       ["Late penalty", latePenalty === 0 ? "Off" : `${latePenalty}% (${formatMoney(penaltyCents)}) per late task`],
-      ["Lifelines", lifelines === 0 ? "None: one miss ends it" : plural(lifelines, "missed day")],
-      ["If you fail or quit", `${formatMoney(stakeCents - platformCut)} to ${charity.name}, ${formatMoney(platformCut)} to FollowThru`],
+      ["Lifelines", lifelines === 0 ? "None" : `${plural(lifelines, "missed day")} free`],
+      ["Kind of goal", rigid ? "Rigid: no way out" : "Flexible: you can opt out"],
+      ["If you miss days", rule],
+      [rigid ? "If you lose it all" : "If you lose it all or quit", `${formatMoney(stakeCents - platformCut)} to ${charity.name}, ${formatMoney(platformCut)} to FollowThru`],
     ],
-    [title, days, startOption, stakeCents, latePenalty, penaltyCents, lifelines, platformCut, charity.name],
+    [title, days, startOption, stakeCents, latePenalty, penaltyCents, lifelines, rigid, rule, platformCut, charity.name],
   );
 
   return (
-    <div>
-      <PageHeader title="New bet" subtitle={`Step ${step + 1} of ${STEP_LABELS.length}: ${STEP_LABELS[step]}`} />
+    <div className="lg:mx-auto lg:max-w-2xl">
+      <PageHeader title="New goal" subtitle={`Step ${step + 1} of ${STEP_LABELS.length}: ${STEP_LABELS[step]}`} />
       <div className="mb-6 flex gap-1.5" aria-hidden="true">
         {STEP_LABELS.map((label, i) => (
           <div key={label} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-primary" : "bg-muted"}`} />
@@ -356,7 +400,7 @@ export function NewBetWizard() {
           <div className="flex items-center justify-between rounded-2xl bg-card p-4 ring-1 ring-border">
             <div>
               <p className="text-sm font-medium">Daily coach check-in</p>
-              <p className="text-xs text-muted-foreground">Part of the bet. Due {formatMinutes(coachDue)} every day.</p>
+              <p className="text-xs text-muted-foreground">Part of the goal. Due {formatMinutes(coachDue)} every day.</p>
             </div>
             <Switch checked={coachOn} onCheckedChange={setCoachOn} aria-label="Daily coach check-in" />
           </div>
@@ -417,15 +461,28 @@ export function NewBetWizard() {
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Lifelines</legend>
             <div className="flex gap-2">
-              {LIFELINE_OPTIONS.map((n) => (
+              {lifelineOptions.map((n) => (
                 <Chip key={n} selected={lifelines === n} onClick={() => setLifelines(n)}>
                   {n === 0 ? "None" : n}
                 </Chip>
               ))}
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              A missed day uses one. Run out and the next miss ends the bet.
+              Missed days that cost nothing. After that, every miss takes from your deposit the way you choose next.
+              {earnedLifeline && days < EXTRA_LIFELINE_MIN_DAYS && ` You earned a 4th one for goals of ${EXTRA_LIFELINE_MIN_DAYS} days or more.`}
             </p>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">Can you opt out?</legend>
+            <div className="space-y-2">
+              <Choice selected={!rigid} onClick={() => setRigid(false)} title={<><Unlock className="size-4" /> Flexible</>}>
+                You can quit any time. Whatever is left of your deposit goes to charity.
+              </Choice>
+              <Choice selected={rigid} onClick={() => setRigid(true)} title={<><Lock className="size-4" /> Rigid</>}>
+                No quitting. Once your deposit is in, the goal runs until it&apos;s finished or the money is gone.
+              </Choice>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">You choose this once. It can never be changed later.</p>
           </fieldset>
         </div>
       )}
@@ -433,7 +490,7 @@ export function NewBetWizard() {
       {step === 3 && (
         <div className="space-y-5">
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">Your stake</legend>
+            <legend className="mb-2 text-sm font-medium">Your deposit</legend>
             <div className="flex flex-wrap gap-2">
               {STAKE_OPTIONS_CENTS.map((cents) => (
                 <Chip key={cents} selected={stakeCents === cents && customStake === ""} onClick={() => { setStakeCents(cents); setCustomStake(""); }}>
@@ -460,6 +517,35 @@ export function NewBetWizard() {
               Pick an amount that would genuinely annoy you to lose. {formatMoney(MIN_STAKE_CENTS)} to{" "}
               {formatMoney(MAX_STAKE_CENTS)}.
             </p>
+          </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium">When you miss days, take it</legend>
+            <div className="space-y-2">
+              <Choice selected={forfeitPlan === "all"} onClick={() => setForfeitPlan("all")} title="All at once">
+                Run out of lifelines and the next missed day takes everything and ends the goal.
+              </Choice>
+              <Choice selected={forfeitPlan === "steps"} onClick={() => setForfeitPlan("steps")} title="In steps, with warnings">
+                Each missed day takes one step and warns you what the next one takes. The last step ends the goal.
+              </Choice>
+              <Choice selected={forfeitPlan === "daily"} onClick={() => setForfeitPlan("daily")} title="A share every missed day">
+                Every missed day takes the same share, and the goal goes on.
+              </Choice>
+            </div>
+            {forfeitPlan === "steps" && (
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Number of steps">
+                {FORFEIT_STEP_OPTIONS.map((n) => (
+                  <Chip key={n} selected={forfeitSteps === n} onClick={() => setForfeitSteps(n)}>{n} steps</Chip>
+                ))}
+              </div>
+            )}
+            {forfeitPlan === "daily" && (
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Share for each missed day">
+                {FORFEIT_PCT_OPTIONS.map((n) => (
+                  <Chip key={n} selected={forfeitPct === n} onClick={() => setForfeitPct(n)}>{n}%</Chip>
+                ))}
+              </div>
+            )}
+            <p className="mt-2 text-xs text-muted-foreground">{rule} Money that was taken never comes back.</p>
           </fieldset>
           <fieldset>
             <legend className="mb-2 text-sm font-medium">If you don&apos;t follow through, it goes to</legend>
@@ -514,11 +600,17 @@ export function NewBetWizard() {
             <Checkbox checked={agreed} onCheckedChange={(v) => setAgreed(v === true)} className="mt-0.5" aria-label="I understand the terms" />
             <span>
               I understand: follow through and my {formatMoney(stakeCents)} comes back
-              {me?.user.paymentsLive ? " to my card" : " (demo: no real charge)"}. Quit, miss too many days, or burn it on
-              late penalties and it&apos;s gone: {100 - PLATFORM_FEE_PERCENT}% to {charity.name}, {PLATFORM_FEE_PERCENT}% to
+              {me?.user.paymentsLive ? " to my card" : " (demo: no real charge)"}. What I lose to missed
+              days{rigid ? " and late penalties" : ", late penalties or quitting"} is gone for good: {100 - PLATFORM_FEE_PERCENT}% to {charity.name}, {PLATFORM_FEE_PERCENT}% to
               FollowThru.
             </span>
           </label>
+          {rigid && (
+            <label className="flex items-start gap-3 rounded-2xl bg-danger/10 p-4 text-sm ring-1 ring-danger/30">
+              <Checkbox checked={noWayOut} onCheckedChange={(v) => setNoWayOut(v === true)} className="mt-0.5" aria-label="I understand there is no way out" />
+              <span>This goal is rigid. I can&apos;t quit it, pause it or change it after I make the deposit.</span>
+            </label>
+          )}
         </div>
       )}
 
@@ -533,9 +625,9 @@ export function NewBetWizard() {
             Continue <ArrowRight />
           </Button>
         ) : (
-          <Button size="xl" className="flex-1" disabled={!agreed || creating} onClick={create} data-testid="place-bet">
+          <Button size="xl" className="flex-1" disabled={!agreed || (rigid && !noWayOut) || creating} onClick={create} data-testid="place-bet">
             {creating && <Loader2 className="animate-spin" />}
-            Put {formatMoney(stakeCents)} on it
+            Deposit {formatMoney(stakeCents)}
           </Button>
         )}
       </div>
@@ -546,14 +638,14 @@ export function NewBetWizard() {
         onOpenChange={(open) => {
           setPaying(open);
           if (!open && created) {
-            toast("Your bet is saved", { description: "Stake it from Today whenever you're ready." });
+            toast("Your goal is saved", { description: "Make the deposit from Today whenever you're ready." });
             router.push("/today");
           }
         }}
         onPaid={(challenge) => {
           setPaying(false);
-          toast.success("You're on the hook. Good luck.");
-          router.push(`/bets/${challenge.id}`);
+          toast.success("Deposit received. Good luck.");
+          router.push(`/goals/${challenge.id}`);
         }}
       />
     </div>

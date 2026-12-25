@@ -16,7 +16,7 @@ import { iso, sql } from "./db";
 import { HttpError } from "./http";
 import { newId, sha256, sixDigitCode } from "./ids";
 import { notify } from "./notify";
-import { chargeSavedCard } from "./stripe";
+import { chargeSavedCard, hasSavedCard } from "./stripe";
 
 const PAIRING_MINUTES = 10;
 
@@ -163,7 +163,7 @@ export function watchOptions(user: User) {
     charities: CHARITIES.map(({ id, name, cause }) => ({ id, name, cause })),
     currency: "usd",
     platformFeePercent: PLATFORM_FEE_PERCENT,
-    paymentMode: mode === "demo" ? "demo" : user.stripePaymentMethodId ? "saved_card" : "phone",
+    paymentMode: mode === "demo" ? "demo" : hasSavedCard(user) ? "saved_card" : "phone",
   };
 }
 
@@ -185,8 +185,8 @@ export async function quickBet(
     const fresh = await loadBundle(c.id);
     const next = fresh ? buildView(fresh).nextDeadline : null;
     return next
-      ? `You're on the hook. First deadline: ${relativeDeadline(next.dueAt, c.timezone)}.`
-      : "You're on the hook. Your bet starts now.";
+      ? `Your goal is on. First deadline: ${relativeDeadline(next.dueAt, c.timezone)}.`
+      : "Your goal starts now.";
   };
   if (c.paymentMode === "demo") {
     await activateChallenge(c.id, { status: "demo" });
@@ -201,12 +201,12 @@ export async function quickBet(
     userId: user.id,
     challengeId: c.id,
     kind: "payment_needed",
-    title: `Finish your ${formatMoney(c.stakeCents)} stake`,
+    title: `Finish your ${formatMoney(c.stakeCents)} deposit`,
     body: `Open FollowThru on your phone to pay and start "${c.title}".`,
   });
   return {
     status: "needs_phone" as const,
     challengeId: c.id,
-    message: `Open FollowThru on your phone to pay your ${formatMoney(c.stakeCents)} stake.`,
+    message: `Open FollowThru on your phone to pay your ${formatMoney(c.stakeCents)} deposit.`,
   };
 }

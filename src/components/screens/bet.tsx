@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Flag,
   Loader2,
+  Lock,
   RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,30 +18,32 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoTimeMachine } from "@/components/app/demo-time-machine";
-import { Lifelines, SectionTitle, Stat, formatInZone } from "@/components/app/bits";
+import { Lifelines, NextMiss, SectionTitle, Stat, formatInZone } from "@/components/app/bits";
 import { Countdown } from "@/components/app/countdown";
 import { PaymentDrawer } from "@/components/app/payment-drawer";
 import { QuitDialog } from "@/components/app/quit-dialog";
 import { DAY_STATE_STYLES } from "@/components/app/status";
 import { TaskList } from "@/components/app/task-list";
+import { ToldYouSo } from "@/components/app/win-card";
 import { api, errorMessage } from "@/lib/client/api";
 import { useChallenge } from "@/lib/client/hooks";
 import { openExternal } from "@/lib/client/native";
 import { PLATFORM_FEE_PERCENT } from "@/lib/catalog";
+import { forfeitRule } from "@/lib/forfeit";
 import { formatMoney, plural } from "@/lib/format";
 import type { ChallengeView, LedgerEntryView } from "@/lib/types";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "In progress",
-  pending_payment: "Waiting for your stake",
+  pending_payment: "Waiting for your deposit",
   completed: "You followed through",
-  failed: "Bet lost",
+  failed: "Goal missed",
   quit: "You quit",
   cancelled: "Cancelled",
 };
 
 function ledgerLabel(entry: LedgerEntryView) {
-  if (entry.kind === "stake") return "Stake placed";
+  if (entry.kind === "stake") return "Deposit made";
   if (entry.kind === "refund") return "Refunded to you";
   if (entry.kind === "penalty") return "Late penalty";
   return "Forfeited";
@@ -70,7 +73,7 @@ export function BetScreen() {
         });
         if (!cancelled && res.challenge) {
           await mutate({ challenge: res.challenge, ledger: data?.ledger ?? [] }, { revalidate: true });
-          if (res.status === "active") toast.success("Payment received. Your bet is live.");
+          if (res.status === "active") toast.success("Payment received. Your goal is live.");
         }
       } catch (e) {
         if (!cancelled) toast.error(errorMessage(e));
@@ -101,7 +104,7 @@ export function BetScreen() {
   if (error || !data) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>Couldn&apos;t open this bet</AlertTitle>
+        <AlertTitle>Couldn&apos;t open this goal</AlertTitle>
         <AlertDescription className="flex items-center justify-between gap-3">
           {error ? errorMessage(error) : "Not found."}
           <Button size="sm" variant="secondary" onClick={() => mutate()}>
@@ -130,6 +133,11 @@ export function BetScreen() {
             </Badge>
           )}
           <span>· {c.category}</span>
+          {c.rigid && (
+            <Badge variant="outline" className="text-[10px]">
+              <Lock /> Rigid
+            </Badge>
+          )}
         </div>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">{c.title}</h1>
         {c.why && <p className="mt-1 text-sm text-muted-foreground">&ldquo;{c.why}&rdquo;</p>}
@@ -140,33 +148,35 @@ export function BetScreen() {
           <p className="font-semibold text-success">You followed through.</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {formatMoney(c.refundedCents)} is back with you{c.demo ? " (demo: nothing was charged)" : ""}.
-            {c.forfeitedCents > 0 && ` ${formatMoney(donated)} in late penalties went to ${c.charity.name}.`}
+            {c.forfeitedCents > 0 && ` ${formatMoney(donated)} from late and missed days went to ${c.charity.name}.`}
           </p>
         </div>
       )}
+      <ToldYouSo challenge={c} />
       {(c.status === "failed" || c.status === "quit") && (
         <div className="rounded-2xl bg-danger/10 p-4 ring-1 ring-danger/30">
-          <p className="font-semibold text-danger">{c.status === "quit" ? "You quit this bet." : "This bet is lost."}</p>
+          <p className="font-semibold text-danger">{c.status === "quit" ? "You quit this goal." : "You missed this goal."}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {formatMoney(donated)} went to {c.charity.name}
             {c.demo ? " (demo: no real donation was sent)" : ""}.{" "}
             <Link href={`/new`} className="font-medium text-foreground underline">
-              Run it back.
-            </Link>
+              Start again.
+            </Link>{" "}
+            Win the next one and it counts as a comeback.
           </p>
         </div>
       )}
       {c.status === "pending_payment" && (
         <div className="rounded-2xl bg-warning/10 p-4 ring-1 ring-warning/30">
-          <p className="font-semibold">Your stake isn&apos;t in yet.</p>
+          <p className="font-semibold">Your deposit isn&apos;t in yet.</p>
           <Button className="mt-3 h-11" onClick={() => setPaying(true)}>
-            Stake {formatMoney(c.stakeCents)}
+            Deposit {formatMoney(c.stakeCents)}
           </Button>
         </div>
       )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label={c.status === "completed" ? "Refunded" : "At stake"} value={formatMoney(c.atStakeCents)} accent />
+        <Stat label={c.status === "completed" ? "Refunded" : "Deposit left"} value={formatMoney(c.atStakeCents)} accent />
         <Stat label="Forfeited" value={formatMoney(c.forfeitedCents)} />
         <Stat label="Streak" value={plural(c.streak, "day")} />
         <Stat label="Lifelines" value={<Lifelines left={c.lifelinesLeft} total={c.lifelines} />} />
@@ -186,6 +196,10 @@ export function BetScreen() {
         </div>
       )}
 
+      <NextMiss challenge={c} />
+
+      <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-6">
       {c.today && (
         <section>
           <SectionTitle>Today</SectionTitle>
@@ -195,7 +209,7 @@ export function BetScreen() {
 
       <section>
         <SectionTitle>All {c.days} days</SectionTitle>
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1.5 lg:grid-cols-10">
           {c.calendar.map((day) => (
             <div
               key={day.date}
@@ -212,14 +226,18 @@ export function BetScreen() {
         </p>
       </section>
 
+      </div>
+      <div className="space-y-6">
       <section>
         <SectionTitle>The rules you agreed to</SectionTitle>
         <dl className="divide-y divide-border rounded-2xl bg-card ring-1 ring-border">
           {[
-            ["Stake", formatMoney(c.stakeCents)],
+            ["Deposit", formatMoney(c.stakeCents)],
             ["Runs", `${formatInZone(c.startsAt, c.timezone, { month: "short", day: "numeric" })} to ${formatInZone(c.endsAt, c.timezone, { month: "short", day: "numeric" })}`],
             ["Late penalty", c.latePenaltyPct === 0 ? "Off" : `${formatMoney(c.latePenaltyCents)} per late task`],
-            ["Strikes allowed", c.lifelines === 0 ? "None" : String(c.lifelines)],
+            ["Kind of goal", c.rigid ? "Rigid: no way out" : "Flexible: you can opt out"],
+            ["Lifelines", c.lifelines === 0 ? "None" : `${plural(c.lifelines, "missed day")} free`],
+            ["Missed days", forfeitRule(c)],
             ["Charity", c.charity.name],
             ["Split on anything you lose", `${100 - PLATFORM_FEE_PERCENT}% charity, ${PLATFORM_FEE_PERCENT}% FollowThru`],
           ].map(([label, value]) => (
@@ -244,7 +262,7 @@ export function BetScreen() {
                     {entry.charityCents > 0 && ` · ${formatMoney(entry.charityCents)} charity, ${formatMoney(entry.platformCents)} FollowThru`}
                   </p>
                 </div>
-                <span className={`font-mono text-sm font-semibold tabular ${entry.kind === "refund" || entry.kind === "stake" ? "text-foreground" : "text-danger"}`}>
+                <span className={`shrink-0 whitespace-nowrap font-mono text-sm font-semibold tabular ${entry.kind === "refund" || entry.kind === "stake" ? "text-foreground" : "text-danger"}`}>
                   {entry.kind === "stake" || entry.kind === "refund" ? "" : "−"}
                   {formatMoney(entry.amountCents)}
                 </span>
@@ -283,9 +301,14 @@ export function BetScreen() {
 
       {c.demo && c.status === "active" && <DemoTimeMachine challenge={c} onChanged={apply} />}
 
-      {c.status === "active" && (
+      {c.status === "active" && c.rigid && (
+        <p className="flex items-start gap-2 rounded-2xl bg-card p-4 text-sm text-muted-foreground ring-1 ring-border">
+          <Lock className="mt-0.5 size-4 shrink-0" /> You made this goal rigid, so it can&apos;t be quit or changed. Finish it and {formatMoney(c.atStakeCents)} comes back.
+        </p>
+      )}
+      {c.status === "active" && !c.rigid && (
         <Button variant="destructive" className="h-11 w-full" onClick={() => setQuitOpen(true)}>
-          <Flag /> Quit this bet
+          <Flag /> Quit this goal
         </Button>
       )}
       {c.status === "pending_payment" && (
@@ -295,7 +318,7 @@ export function BetScreen() {
           onClick={async () => {
             try {
               await api(`/api/challenges/${c.id}/quit`, { body: {} });
-              toast("Draft bet discarded");
+              toast("Draft goal discarded");
               router.push("/today");
             } catch (e) {
               toast.error(errorMessage(e));
@@ -305,6 +328,8 @@ export function BetScreen() {
           Discard this draft
         </Button>
       )}
+      </div>
+      </div>
 
       <QuitDialog challenge={c} open={quitOpen} onOpenChange={setQuitOpen} onQuit={apply} />
       <PaymentDrawer
@@ -314,7 +339,7 @@ export function BetScreen() {
         onPaid={(updated) => {
           setPaying(false);
           apply(updated);
-          toast.success("You're on the hook.");
+          toast.success("Deposit received.");
         }}
       />
       {confirming && (

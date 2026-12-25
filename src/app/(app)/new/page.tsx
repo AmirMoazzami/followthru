@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NewBetWizard } from "@/components/screens/new-bet";
 
-export const metadata: Metadata = { title: "New bet" };
+export const metadata: Metadata = { title: "New goal" };
 
 export default function NewBetPage() {
   return (

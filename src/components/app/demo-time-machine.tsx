@@ -13,8 +13,8 @@ import { formatInZone } from "./bits";
 type Jump = "next_deadline" | "next_day" | "end";
 
 function describeChange(before: ChallengeView, after: ChallengeView): string {
-  if (after.status === "completed") return `Bet complete: ${formatMoney(after.refundedCents)} refunded.`;
-  if (after.status === "failed") return `Bet lost: the rest went to ${after.charity.name}.`;
+  if (after.status === "completed") return `Goal complete: ${formatMoney(after.refundedCents)} refunded.`;
+  if (after.status === "failed") return `Goal missed: the rest went to ${after.charity.name}.`;
   const lost = after.forfeitedCents - before.forfeitedCents;
   const strikes = after.strikes - before.strikes;
   const parts = [];
@@ -55,7 +55,7 @@ export function DemoTimeMachine({ challenge, onChanged }: { challenge: Challenge
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <FlaskConical className="size-3.5 text-primary" />
         Demo time machine
-        {challenge.clockOffsetMinutes > 0 && <span className="text-foreground">· bet clock {clock}</span>}
+        {challenge.clockOffsetMinutes > 0 && <span className="text-foreground">· goal clock {clock}</span>}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => jump("next_deadline")}>

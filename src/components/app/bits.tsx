@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { Heart } from "lucide-react";
+import { Heart, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
+import { formatMoney } from "@/lib/format";
+import type { ChallengeView } from "@/lib/types";
 
 export function Lifelines({ left, total }: { left: number; total: number }) {
   if (total === 0) return <span className="text-sm font-semibold text-danger">Hardcore</span>;
@@ -14,6 +16,18 @@ export function Lifelines({ left, total }: { left: number; total: number }) {
         />
       ))}
     </span>
+  );
+}
+
+/** The warning before money goes. Nothing while a missed day is still free. */
+export function NextMiss({ challenge: c }: { challenge: ChallengeView }) {
+  if (c.status !== "active" || c.nextMissCents === 0) return null;
+  const last = c.nextMissCents >= c.atStakeCents;
+  return (
+    <p className="flex items-start gap-2 rounded-xl bg-warning/10 px-3 py-2.5 text-sm ring-1 ring-warning/30">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+      <span>{last ? `Miss one more day and the last ${formatMoney(c.atStakeCents)} is gone.` : `Your next missed day takes ${formatMoney(c.nextMissCents)}. It doesn't come back.`}</span>
+    </p>
   );
 }
 

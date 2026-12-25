@@ -1,6 +1,6 @@
 # FollowThru for Wear OS
 
-Standalone Wear OS app (`minSdk 30`). Same application id as the phone app (`com.advizion.followthru`) so it can ship on the same Play listing. It pairs with a 6-digit code, shows today, checks in, talks to the coach, places a quick bet, and schedules a local alarm 30 minutes before each upcoming deadline.
+Standalone Wear OS app (`minSdk 30`). Same application id as the phone app (`com.advizion.goals`) so it can ship on the same Play listing. It pairs with a 6-digit code, shows today, checks in, talks to the coach, starts a quick goal, and schedules a local alarm 30 minutes before each upcoming deadline.
 
 The phone confirms the code under Settings → Connect a watch. The watch never sees the Google password.
 
@@ -14,6 +14,6 @@ echo 'sdk.dir=/path/to/android-sdk' > local.properties
 ./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://your-followthru-host
 ```
 
-`local.properties` is gitignored. The default base URL is `https://followthru.example.com`.
+`local.properties` is gitignored. The default base URL is `https://followthru.advizion.ai`.
 
-Contract: `docs/watch-api.md`.
+Contract: `docs/watch-api.md` and `docs/watch-day-api.md`.

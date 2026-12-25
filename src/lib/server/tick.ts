@@ -1,39 +1,10 @@
 import "server-only";
-import { formatMoney } from "@/lib/format";
-import { buildView, loadBundle, processRefund, syncBundle } from "./challenges";
+import { loadBundle, processRefund, syncBundle } from "./challenges";
+import { sendCheckIns } from "./check-ins";
+import { lookAfterEveryone } from "./day";
+import { stripeEnabled, stripeLive } from "./config";
 import { sql } from "./db";
-import { sendPushToUser } from "./push";
-
-async function sendDueReminders(challengeId: string, now: Date): Promise<number> {
-  const bundle = await loadBundle(challengeId);
-  if (!bundle || bundle.challenge.status !== "active") return 0;
-  const [{ count }] = await sql<{ count: number }>("select count(*)::int as count from push_tokens where user_id = $1", [
-    bundle.challenge.userId,
-  ]);
-  if (count === 0) return 0;
-  const view = buildView(bundle, now);
-  if (!view.today) return 0;
-  let sent = 0;
-  for (const task of view.today.tasks) {
-    if (task.status !== "upcoming") continue;
-    const lead = bundle.tasks.find((t) => t.id === task.id)?.remindMinutes ?? 0;
-    if (lead <= 0) continue;
-    const msUntil = Date.parse(task.dueAt) - Date.parse(view.effectiveNow);
-    if (msUntil <= 0 || msUntil > lead * 60_000) continue;
-    const inserted = await sql(
-      "insert into reminders_sent (task_id, local_date) values ($1, $2) on conflict do nothing returning task_id",
-      [task.id, view.today.date],
-    );
-    if (inserted.length === 0) continue;
-    await sendPushToUser(bundle.challenge.userId, {
-      title: task.kind === "coach" ? "Coach check-in due soon" : `${task.title}: due ${task.dueLabel}`,
-      body: `${formatMoney(view.atStakeCents)} on the line. Check in on time.`,
-      data: { kind: "reminder", challengeId: view.id },
-    });
-    sent += 1;
-  }
-  return sent;
-}
+import { settleBeforeDiscarding } from "./deposits";
 
 /** Periodic job: enforce deadlines for everyone, send reminders, retry refunds, tidy up. */
 export async function runTick(now = new Date()) {
@@ -48,10 +19,21 @@ export async function runTick(now = new Date()) {
       if (!bundle) continue;
       await syncBundle(bundle, now);
       evaluated += 1;
-      reminders += await sendDueReminders(id, now);
     } catch (error) {
       console.error(`[tick] ${id} failed: ${error instanceof Error ? error.message : "unknown"}`);
     }
+  }
+  let daysRebuilt = 0;
+  try {
+    daysRebuilt = await lookAfterEveryone(now);
+  } catch (error) {
+    console.error(`[tick] days failed: ${error instanceof Error ? error.message : "unknown"}`);
+  }
+  // After the days are rebuilt, so nobody is asked about a time that just moved.
+  try {
+    reminders = await sendCheckIns(now);
+  } catch (error) {
+    console.error(`[tick] check-ins failed: ${error instanceof Error ? error.message : "unknown"}`);
   }
   const pendingRefunds = await sql<{ id: string }>(
     "select id from challenges where payment_status = 'refund_pending' limit 100",
@@ -60,11 +42,30 @@ export async function runTick(now = new Date()) {
 
   await sql("delete from watch_pairings where expires_at < now() - interval '1 day'");
   await sql("delete from rate_limits where window_start < now() - interval '2 days'");
+  await sql("delete from oauth_states where expires_at < now()");
+  await sql("delete from talk_undo where created_at < now() - interval '1 day'");
   await sql("delete from sessions where expires_at < now()");
   await sql("delete from reminders_sent where created_at < now() - interval '3 days'");
+  await sql("delete from check_ins_sent where sent_at < now() - interval '3 days'");
+  await sql("delete from goal_snoozes where until_at < now() - interval '1 day'");
+  await sql("delete from day_rebuilds where created_at < now() - interval '7 days'");
+  await sql("delete from affirmation_batches where local_date < now() - interval '40 days'");
+  const unpaid = await sql<{ id: string; intent: string }>(
+    `select id, stripe_payment_intent_id as intent from challenges
+      where status = 'pending_payment' and created_at < now() - interval '3 days' and stripe_payment_intent_id is not null
+        and payment_live = $1 limit 100`,
+    [stripeLive()],
+  );
+  for (const { id, intent } of stripeEnabled() ? unpaid : []) {
+    try {
+      await settleBeforeDiscarding(intent);
+    } catch (error) {
+      console.error(`[tick] payment for ${id} not checked: ${error instanceof Error ? error.message : "unknown"}`);
+    }
+  }
   await sql(
     `update challenges set status = 'cancelled', ended_at = now(), end_reason = 'abandoned'
       where status = 'pending_payment' and created_at < now() - interval '3 days'`,
   );
-  return { evaluated, reminders, refundsRetried: pendingRefunds.length };
+  return { evaluated, reminders, daysRebuilt, refundsRetried: pendingRefunds.length };
 }

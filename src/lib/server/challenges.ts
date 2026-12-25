@@ -6,6 +6,8 @@ import {
   charityById,
   templateById,
   DEFAULT_COACH_DUE_MINUTES,
+  DEFAULT_FORFEIT_PCT,
+  DEFAULT_FORFEIT_STEPS,
 } from "@/lib/catalog";
 import {
   ALL_DAYS_MASK,
@@ -23,11 +25,13 @@ import {
   type EngineChallenge,
   type EngineTask,
   type EngineTaskDay,
+  type ForfeitPlan,
 } from "@/lib/engine";
+import { missedDayCents } from "@/lib/forfeit";
 import { formatMinutes, formatMoney, plural } from "@/lib/format";
 import type { ChallengeView, LedgerEntryView, UserStats } from "@/lib/types";
 import type { User } from "./auth";
-import { stripeEnabled } from "./config";
+import { stripeEnabled, stripeLive } from "./config";
 import { iso, sql, transaction, type Query } from "./db";
 import { HttpError } from "./http";
 import { newId, newToken } from "./ids";
@@ -45,8 +49,15 @@ export interface Challenge extends EngineChallenge {
   paymentMode: "demo" | "stripe";
   paymentStatus: string;
   stripePaymentIntentId: string | null;
+  /** False for a payment made with Stripe's test keys. */
+  paymentLive: boolean | null;
+  disputeStatus: "open" | "won" | "lost" | null;
   refundedCents: number;
   source: string;
+  /** Can't be quit once the deposit is in. Chosen at the start and never changed. */
+  rigid: boolean;
+  /** Its owner shows it on their public page. */
+  onProfile: boolean;
   calendarToken: string | null;
   createdAt: string;
   endedAt: string | null;
@@ -81,7 +92,15 @@ function mapChallenge(r: Row): Challenge {
     paymentMode: r.payment_mode === "stripe" ? "stripe" : "demo",
     paymentStatus: String(r.payment_status),
     stripePaymentIntentId: (r.stripe_payment_intent_id as string | null) ?? null,
+    paymentLive: (r.payment_live as boolean | null) ?? null,
+    disputeStatus: (r.dispute_status as Challenge["disputeStatus"]) ?? null,
     forfeitedCents: Number(r.forfeited_cents),
+    forfeitPlan: r.forfeit_plan === "steps" || r.forfeit_plan === "daily" ? r.forfeit_plan : "all",
+    forfeitSteps: Number(r.forfeit_steps),
+    forfeitPct: Number(r.forfeit_pct),
+    takenDates: [],
+    rigid: r.rigid === true,
+    onProfile: r.on_profile === true,
     refundedCents: Number(r.refunded_cents),
     clockOffsetMinutes: Number(r.clock_offset_minutes),
     source: String(r.source),
@@ -118,14 +137,15 @@ function mapTaskDay(r: Row): EngineTaskDay {
 async function loadBundles(challengeRows: Row[], q: Query = sql): Promise<Bundle[]> {
   if (challengeRows.length === 0) return [];
   const ids = challengeRows.map((r) => String(r.id));
-  const [taskRows, dayRows] = await Promise.all([
+  const [taskRows, dayRows, takes] = await Promise.all([
     q("select * from tasks where challenge_id = any($1::text[]) order by position", [ids]),
     q("select * from task_days where challenge_id = any($1::text[])", [ids]),
+    q("select challenge_id, local_date from missed_day_takes where challenge_id = any($1::text[])", [ids]),
   ]);
   return challengeRows.map((r) => {
     const id = String(r.id);
     return {
-      challenge: mapChallenge(r),
+      challenge: { ...mapChallenge(r), takenDates: takes.filter((t) => t.challenge_id === id).map((t) => String(t.local_date)) },
       tasks: taskRows.filter((t) => t.challenge_id === id).map(mapTask),
       taskDays: dayRows.filter((d) => d.challenge_id === id).map(mapTaskDay),
     };
@@ -139,7 +159,7 @@ export async function loadBundle(id: string): Promise<Bundle | null> {
 
 export async function loadOwnedBundle(userId: string, id: string): Promise<Bundle> {
   const bundle = await loadBundle(id);
-  if (!bundle || bundle.challenge.userId !== userId) throw new HttpError(404, "Bet not found.");
+  if (!bundle || bundle.challenge.userId !== userId) throw new HttpError(404, "Goal not found.");
   return bundle;
 }
 
@@ -175,6 +195,10 @@ export interface CreateChallengeInput {
   stakeCents: number;
   latePenaltyPct: number;
   lifelines: number;
+  rigid?: boolean;
+  forfeitPlan?: ForfeitPlan;
+  forfeitSteps?: number;
+  forfeitPct?: number;
   charityId: string;
   timezone: string;
   source: "phone" | "watch";
@@ -190,7 +214,7 @@ export async function createChallenge(user: User, input: CreateChallengeInput): 
     [user.id],
   );
   if (count >= MAX_ACTIVE_BETS) {
-    throw new HttpError(409, `You already have ${MAX_ACTIVE_BETS} bets running. Finish or discard one first.`);
+    throw new HttpError(409, `You already have ${MAX_ACTIVE_BETS} goals running. Finish or discard one first.`);
   }
   const id = newId("ch");
   const now = DateTime.now().setZone(input.timezone);
@@ -198,8 +222,9 @@ export async function createChallenge(user: User, input: CreateChallengeInput): 
   await transaction(async (q) => {
     await q(
       `insert into challenges (id, user_id, title, why, category, status, timezone, start_option, start_date, days,
-         stake_cents, late_penalty_pct, lifelines, charity_id, payment_mode, source, calendar_token)
-       values ($1, $2, $3, $4, $5, 'pending_payment', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+         stake_cents, late_penalty_pct, lifelines, charity_id, payment_mode, source, calendar_token,
+         rigid, forfeit_plan, forfeit_steps, forfeit_pct)
+       values ($1, $2, $3, $4, $5, 'pending_payment', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
       [
         id,
         user.id,
@@ -217,6 +242,10 @@ export async function createChallenge(user: User, input: CreateChallengeInput): 
         paymentModeFor(user),
         input.source,
         newToken("cal"),
+        input.rigid ?? false,
+        input.forfeitPlan ?? "all",
+        input.forfeitSteps ?? DEFAULT_FORFEIT_STEPS,
+        input.forfeitPct ?? DEFAULT_FORFEIT_PCT,
       ],
     );
     const tasks = input.tasks.map((t, i) => ({ ...t, kind: "task", position: i }));
@@ -293,7 +322,7 @@ export async function activateChallenge(
         c.id,
         c.userId,
         c.stakeCents,
-        payment.status === "demo" ? "Demo stake (no card charged)" : "Stake paid",
+        payment.status === "demo" ? "Demo deposit (no card charged)" : "Deposit paid",
         payment.intentId ?? null,
       ],
     );
@@ -307,8 +336,8 @@ export async function activateChallenge(
         userId: c.userId,
         challengeId: c.id,
         kind: "activated",
-        title: `Bet placed: ${c.title}`,
-        body: `${formatMoney(c.stakeCents)} on the line for ${plural(c.days, "day")}. First deadline: ${firstLabel}.`,
+        title: `Goal started: ${c.title}`,
+        body: `${formatMoney(c.stakeCents)} deposited for ${plural(c.days, "day")}. First deadline: ${firstLabel}.`,
       }),
     );
     return true;
@@ -348,7 +377,7 @@ async function endChallenge(
         split.charityCents,
         split.platformCents,
         charity.id,
-        status === "quit" ? "Quit: remaining stake donated" : "Bet lost: remaining stake donated",
+        status === "quit" ? "Quit: remaining deposit forfeited" : "Goal missed: remaining deposit forfeited",
       ],
     );
   }
@@ -359,19 +388,34 @@ async function endChallenge(
       challengeId: c.id,
       kind: "quit",
       title: `You quit: ${c.title}`,
-      body: remaining > 0 ? `${formatMoney(remaining)} forfeited. ${donation}` : "Nothing was left at stake.",
+      body: remaining > 0 ? `${formatMoney(remaining)} forfeited. ${donation}` : "Nothing was left of your deposit.",
     });
   }
   return insertNotification(q, {
     userId: c.userId,
     challengeId: c.id,
     kind: "failed",
-    title: `Bet lost: ${c.title}`,
+    title: `Goal missed: ${c.title}`,
     body:
       reason === "drained"
-        ? "Late penalties used up your whole stake. Ready for a rematch?"
-        : ["Too many missed days.", remaining > 0 ? donation : null, "Ready for a rematch?"].filter(Boolean).join(" "),
+        ? "Late and missed days used up your whole deposit. Ready to try again?"
+        : ["Too many missed days.", remaining > 0 ? donation : null, "Ready to try again?"].filter(Boolean).join(" "),
   });
+}
+
+/** Says what a missed day did and what the next one will do, so losing money is never a surprise. */
+function strikeMessage(c: Challenge, strikes: number, takenCents: number, leftCents: number): string {
+  const free = c.lifelines - strikes;
+  const next = Math.min(missedDayCents(c, strikes + 1), leftCents);
+  const step = strikes - c.lifelines;
+  const took =
+    takenCents > 0
+      ? `${formatMoney(takenCents)} taken${c.forfeitPlan === "steps" ? ` (step ${step} of ${c.forfeitSteps})` : ""} and it doesn't come back. ${formatMoney(leftCents)} is still yours.`
+      : free > 0
+        ? `${plural(free, "lifeline")} left.`
+        : "No lifelines left.";
+  const warning = next >= leftCents ? "Miss one more day and the rest of your deposit is gone." : `Your next missed day takes ${formatMoney(next)}.`;
+  return free > 0 ? `Strike ${strikes}. ${took}` : `Strike ${strikes}. ${took} ${warning}`;
 }
 
 /** Persists everything the engine says should have happened by now. Safe to run concurrently. */
@@ -383,6 +427,10 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
   const charity = charityById(c.charityId);
   const notes: NewNotification[] = [];
   let refundDue = false;
+  let left = c.stakeCents - c.forfeitedCents;
+  const missedOn = new Map<string, string[]>();
+  const lost = actions.some((a) => a.type === "fail");
+  const takes = new Map(actions.flatMap((a) => (a.type === "take" ? [[a.localDate, a.amountCents] as const] : [])));
 
   await transaction(async (q) => {
     for (const action of actions) {
@@ -401,6 +449,7 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
         );
         if (inserted.length === 0) continue;
         const title = taskTitle(action.taskId);
+        left -= action.penaltyCents;
         if (action.penaltyCents > 0) {
           const split = splitForfeit(action.penaltyCents);
           await q("update challenges set forfeited_cents = forfeited_cents + $2 where id = $1", [
@@ -447,21 +496,54 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
           [action.taskId, action.localDate],
         );
         if (updated.length === 0) continue;
-        const left = c.lifelines - action.strikes;
-        if (left >= 0) {
-          notes.push(
-            await insertNotification(q, {
-              userId: c.userId,
-              challengeId: c.id,
-              kind: "strike",
-              title: `Missed: ${taskTitle(action.taskId)}`,
-              body:
-                left > 0
-                  ? `Strike ${action.strikes}. ${plural(left, "lifeline")} left.`
-                  : `Strike ${action.strikes}. No lifelines left: one more miss and your bet is lost.`,
-            }),
-          );
-        }
+        const titles = missedOn.get(action.localDate) ?? [];
+        missedOn.set(action.localDate, [...titles, taskTitle(action.taskId)]);
+        // One note per missed day. When the day also takes money, or ends the goal, that note says it all.
+        if (titles.length > 0 || lost || takes.has(action.localDate)) continue;
+        notes.push(
+          await insertNotification(q, {
+            userId: c.userId,
+            challengeId: c.id,
+            kind: "strike",
+            title: `Missed: ${taskTitle(action.taskId)}`,
+            body: strikeMessage(c, action.strikes, 0, left),
+          }),
+        );
+      } else if (action.type === "take") {
+        const taken = await q(
+          "insert into missed_day_takes (challenge_id, local_date, amount_cents) values ($1, $2, $3) on conflict do nothing returning local_date",
+          [c.id, action.localDate, action.amountCents],
+        );
+        left -= action.amountCents;
+        if (taken.length === 0) continue;
+        const split = splitForfeit(action.amountCents);
+        const date = DateTime.fromISO(action.localDate).toFormat("LLL d");
+        await q("update challenges set forfeited_cents = forfeited_cents + $2 where id = $1", [c.id, action.amountCents]);
+        await q(
+          `insert into ledger (id, challenge_id, user_id, kind, amount_cents, charity_cents, platform_cents, charity_id, note)
+           values ($1, $2, $3, 'forfeit', $4, $5, $6, $7, $8)`,
+          [
+            newId("led"),
+            c.id,
+            c.userId,
+            action.amountCents,
+            split.charityCents,
+            split.platformCents,
+            charity.id,
+            c.forfeitPlan === "steps" ? `Missed ${date}: step ${action.strikes - c.lifelines} of ${c.forfeitSteps}` : `Missed ${date}`,
+          ],
+        );
+        // With nothing left the goal ends right here, and that note says it.
+        if (left <= 0) continue;
+        notes.push(
+          await insertNotification(q, {
+            userId: c.userId,
+            challengeId: c.id,
+            kind: "taken",
+            title: `You missed ${date}: ${c.title}`,
+            body: `${strikeMessage(c, action.strikes, action.amountCents, left)} ${formatMoney(split.charityCents)} of it goes to ${charity.name}.`,
+          }),
+        );
       } else if (action.type === "fail") {
         const note = await endChallenge(q, c, "failed", action.reason);
         if (note) notes.push(note);
@@ -482,7 +564,7 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
           await q(
             `insert into ledger (id, challenge_id, user_id, kind, amount_cents, note)
              values ($1, $2, $3, 'refund', $4, $5)`,
-            [newId("led"), c.id, c.userId, remaining, c.paymentMode === "demo" ? "Demo refund" : "Stake refunded"],
+            [newId("led"), c.id, c.userId, remaining, c.paymentMode === "demo" ? "Demo refund" : "Deposit refunded"],
           );
           refundDue = c.paymentMode === "stripe";
         }
@@ -495,7 +577,7 @@ export async function syncBundle(bundle: Bundle, realNow = new Date()): Promise<
             body:
               remaining > 0
                 ? `${formatMoney(remaining)} is on its way back to you${c.paymentMode === "demo" ? " (demo: no real money moved)" : ""}.`
-                : "Penalties took your stake, but you finished. Respect.",
+                : "Penalties took your deposit, but you finished. Respect.",
           }),
         );
       }
@@ -512,6 +594,18 @@ export async function processRefund(challengeId: string): Promise<void> {
   if (!bundle) return;
   const c = bundle.challenge;
   if (c.paymentMode !== "stripe" || c.paymentStatus !== "refund_pending" || !c.stripePaymentIntentId) return;
+  // The bank decides first. If it gave the money back itself, there is nothing left to refund.
+  if (c.disputeStatus === "open") return;
+  if (c.disputeStatus === "lost") {
+    await sql("update challenges set payment_status = 'disputed' where id = $1", [c.id]);
+    return;
+  }
+  if (c.paymentLive !== stripeLive()) {
+    // Test money left over from before the live keys. Never the other way round: that one keeps waiting.
+    if (c.paymentLive === false) await sql("update challenges set payment_status = 'refunded' where id = $1", [c.id]);
+    else console.error(`[refund] ${c.id} was paid for real, but the server has Stripe's test keys`);
+    return;
+  }
   try {
     const refundId = await refundStake(
       { id: c.id, userId: c.userId, stripePaymentIntentId: c.stripePaymentIntentId },
@@ -606,10 +700,13 @@ export async function quitChallenge(userId: string, challengeId: string): Promis
     ]);
     return "cancelled";
   }
-  if (bundle.challenge.status !== "active") throw new HttpError(409, "This bet has already ended.");
+  if (bundle.challenge.status !== "active") throw new HttpError(409, "This goal has already ended.");
+  if (bundle.challenge.rigid) {
+    throw new HttpError(403, "This is a rigid goal. You chose no way out when you set it up, so it runs to the end.");
+  }
   await syncBundle(bundle, new Date());
   const fresh = await loadOwnedBundle(userId, challengeId);
-  if (fresh.challenge.status !== "active") throw new HttpError(409, "This bet has already ended.");
+  if (fresh.challenge.status !== "active") throw new HttpError(409, "This goal has already ended.");
   const note = await transaction((q) => endChallenge(q, fresh.challenge, "quit", "quit"));
   if (note) deliverLater([note]);
   return "quit";
@@ -622,8 +719,8 @@ export async function timeTravel(
 ): Promise<void> {
   const bundle = await loadOwnedBundle(userId, challengeId);
   const c = bundle.challenge;
-  if (c.paymentMode !== "demo") throw new HttpError(403, "Time travel only works on demo bets.");
-  if (c.status !== "active") throw new HttpError(409, "This bet isn't active.");
+  if (c.paymentMode !== "demo") throw new HttpError(403, "Time travel only works on demo goals.");
+  if (c.status !== "active") throw new HttpError(409, "This goal isn't active.");
   const offset = timeTravelOffset(c, bundle.tasks, bundle.taskDays, to);
   await sql("update challenges set clock_offset_minutes = $2 where id = $1", [c.id, offset]);
   const moved = await loadOwnedBundle(userId, challengeId);
@@ -668,6 +765,11 @@ export function buildView(bundle: Bundle, realNow = new Date()): ChallengeView {
     lifelines: c.lifelines,
     lifelinesLeft: Math.max(c.lifelines - timeline.strikes, 0),
     strikes: timeline.strikes,
+    rigid: c.rigid,
+    forfeitPlan: c.forfeitPlan,
+    forfeitSteps: c.forfeitSteps,
+    forfeitPct: c.forfeitPct,
+    nextMissCents: live ? Math.min(missedDayCents(c, timeline.strikes + 1), atStakeCents) : 0,
     streak: computeStreak(c, tasks, taskDays, realNow),
     charity: charityById(c.charityId),
     tasks: tasks.map((t) => ({

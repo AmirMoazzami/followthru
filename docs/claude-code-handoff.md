@@ -21,7 +21,7 @@ No Stripe MCP is connected, and Advizion's live keys are in AWS Secrets Manager 
 
 Put these on the host that runs the web app (Cursor secrets or the host environment). Never write them into git, never print them, never paste them into chat.
 
-The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts`. `DATABASE_URL` is set by the host when Postgres is attached. Do not invent one. `DATABASE_URL_UNPOOLED` is optional; migrations use it when set, otherwise `DATABASE_URL`.
+The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts`. `DATABASE_URL` is in Secrets Manager as `followthru/DATABASE_URL`; run `./infra/migrate.sh` to migrate it. `DATABASE_URL_UNPOOLED` is optional; migrations use it when set, otherwise `DATABASE_URL`.
 
 ### Required before real money and real sign-in
 
@@ -30,9 +30,11 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `STRIPE_SECRET_KEY` | Existing Advizion Stripe account, secret key (`sk_live_...` or `sk_test_...` while testing) | Same account as AdVision. Do not create a second Stripe account. |
 | `STRIPE_PUBLISHABLE_KEY` | Same account, publishable key (`pk_live_...` or `pk_test_...`) | The server exposes this from `/api/config` only when the secret key is also set. |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret of a **new** webhook, this app only | See Stripe steps. Do not reuse AdVision's webhook secret. |
+| `COGNITO_REGION`, `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | Printed by `./infra/deploy.sh` | FollowThru's own user pool. Do not use AdVizion's. |
+| `COGNITO_CLIENT_SECRET` | Secrets Manager, `followthru/COGNITO_CLIENT_SECRET` | |
 | `GOOGLE_WEB_CLIENT_ID` | New Google OAuth **web** client | Authorized JavaScript origins = the deployed site origin. |
 | `GOOGLE_IOS_CLIENT_ID` | New Google OAuth **iOS** client | Bundle id `com.advizion.followthru`. |
-| `GOOGLE_ANDROID_CLIENT_ID` | New Google OAuth **Android** client | Package `com.advizion.followthru` plus the app signing SHA-1. |
+| `GOOGLE_ANDROID_CLIENT_ID` | New Google OAuth **Android** client | Package `com.advizion.goals` plus the app signing SHA-1. |
 
 ### Required for the parts they turn on
 
@@ -41,11 +43,13 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `STRIPE_CATEGORY` | You choose. Leave `followthru` | Defaults to `followthru`. This is the filter that keeps FollowThru out of AdVision's credit and subscription reports. |
 | `CRON_SECRET` | Generate a long random string | `/api/cron/tick` returns 404 until this is set. Penalties, strikes, reminders, and refund retries will not run. |
 | `ADMIN_EMAILS` | Comma-separated Google account emails | `/admin` stays closed. Demo accounts are never admins. |
+| `AWS_AI_REGION` | `us-west-2` | Turns on voice and Claude with the server's IAM role. Unset, talking is hidden and the built-in rules are used. |
+| `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `CONNECTIONS_KEY` | See "Google Calendar" in `README.md` | Calendar sync shows as not set up. |
+| `GEMINI_API_KEY` | `followthru/GEMINI_API_KEY`, made by `infra/deploy.sh` | The next AI provider that is set is used, or the built-in rules. Either way people are asked before their text is sent. |
 | `OPENAI_API_KEY` | OpenAI | Built-in coach is used. It still knows the user's bets and deadlines. |
 | `OPENAI_MODEL` | Optional. Default `gpt-5-mini` | Only used when `OPENAI_API_KEY` is set. |
 | `ANTHROPIC_API_KEY` | Anthropic | Used only when OpenAI is unset. |
 | `ANTHROPIC_MODEL` | Optional. Default `claude-haiku-4-5` | Only used when `ANTHROPIC_API_KEY` is set. |
-| `FCM_SERVICE_ACCOUNT_JSON` | Firebase service account JSON, one line | Android push is skipped. Local alarms in the phone app still schedule. |
 | `APNS_KEY_P8` | Contents of the Apple `.p8` auth key | iOS push is skipped. |
 | `APNS_KEY_ID` | Key id of that `.p8` | Required with `APNS_KEY_P8`. |
 | `APNS_TEAM_ID` | Apple developer team id | Required with `APNS_KEY_P8`. |
@@ -61,8 +65,6 @@ The web app reads them in `src/lib/server/config.ts` and `src/lib/server/push.ts
 | `API_BASE_URL` | `watch/apple/FollowThruWatch/Info.plist` | Same deployed site, `https`. |
 | `followthruApiBaseUrl` | Wear OS Gradle property | `./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://<host>` |
 
-Do not commit `google-services.json` or `GoogleService-Info.plist`.
-
 ## What you must do
 
 ### 1. Stripe, same Advizion account
@@ -73,7 +75,7 @@ Do not touch AdVision price IDs (`STRIPE_PRICE_ID_CREDITS`, `STRIPE_PRICE_ID_PRE
 
 1. Confirm the secret key belongs to the existing Advizion Stripe account.
 2. Create one webhook endpoint: `https://<deployed-host>/api/stripe/webhook`.
-3. Subscribe it only to `payment_intent.succeeded` and `payment_intent.payment_failed`.
+3. Subscribe it only to `payment_intent.succeeded`, `payment_intent.payment_failed`, `refund.failed` and `charge.dispute.created`, `.updated` and `.closed`. `infra/stripe-keys.sh` does steps 2 to 6.
 4. Leave every existing AdVision webhook unchanged.
 5. Store that endpoint's signing secret as `STRIPE_WEBHOOK_SECRET`.
 6. Set `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, and `STRIPE_CATEGORY=followthru`.
@@ -93,7 +95,7 @@ In Google Cloud, create three OAuth clients used only by FollowThru. Do not use 
 
 - Web: JavaScript origin is the deployed origin. `GOOGLE_WEB_CLIENT_ID`.
 - iOS: bundle id `com.advizion.followthru`. `GOOGLE_IOS_CLIENT_ID`.
-- Android: package `com.advizion.followthru` plus the signing SHA-1. `GOOGLE_ANDROID_CLIENT_ID`.
+- Android: package `com.advizion.goals` plus the signing SHA-1. `GOOGLE_ANDROID_CLIENT_ID`.
 
 ### 3. Web host
 
@@ -145,7 +147,7 @@ cd watch/wear-os
 ./gradlew :app:assembleDebug -PfollowthruApiBaseUrl=https://<deployed-host>
 ```
 
-Application id `com.advizion.followthru` (same as the phone, so it can share a Play listing). The watch pairs with a 6-digit code from the phone: Settings, Connect a watch. The watch never sees the Google password.
+Application id `com.advizion.goals` (same as the phone, so it can share a Play listing). The watch pairs with a 6-digit code from the phone: Settings, Connect a watch. The watch never sees the Google password.
 
 ### 6. Stop when
 

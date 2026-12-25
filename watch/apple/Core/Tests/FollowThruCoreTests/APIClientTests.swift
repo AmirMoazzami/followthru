@@ -5,7 +5,7 @@ import FoundationNetworking
 @testable import FollowThruCore
 
 final class APIClientTests: XCTestCase {
-    private let baseURL = URL(string: "https://followthru.example.com")!
+    private let baseURL = URL(string: "https://followthru.advizion.ai")!
 
     private func makeClient(token: String? = "ftw_test", transport: MockTransport) -> APIClient {
         APIClient(baseURL: baseURL, token: token, transport: transport)
@@ -20,10 +20,34 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(today.challenges.first?.atStakeCents, 9500)
         let request = try XCTUnwrap(transport.requests.first)
         XCTAssertEqual(request.httpMethod, "GET")
-        XCTAssertEqual(request.url?.absoluteString, "https://followthru.example.com/api/watch/today")
+        XCTAssertEqual(request.url?.absoluteString, "https://followthru.advizion.ai/api/watch/today")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer ftw_test")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "application/json")
         XCTAssertNil(request.httpBody)
+    }
+
+    func testStartingTheDayDecodesTodosAndAnswerSendsTheChoice() async throws {
+        let body = """
+        {"serverTime":"2026-12-24T14:10:00.000Z","started":true,"message":"1 thing today. First: Run.","wakeAt":"2026-12-25T14:00:00.000Z",
+         "todos":[{"id":"todo_1","title":"Run","startAt":"2026-12-24T14:10:00.000Z","endAt":"2026-12-24T14:40:00.000Z","timeLabel":"6:10 AM - 6:40 AM","priority":1,"onIt":false}],"doneCount":0,
+         "checkIns":[{"id":"start:todo_1:1","at":"2026-12-24T14:10:00.000Z","kind":"start","title":"Time for Run","body":"Are you on it?","path":"/today","todoId":"todo_1",
+         "actions":[{"id":"on_it","label":"I'm on it"},{"id":"snooze","label":"Snooze"},{"id":"later","label":"Can't now"}]}]}
+        """
+        let transport = MockTransport()
+        transport.enqueue("/api/watch/day/start", body)
+        transport.enqueue("/api/watch/day/act", body)
+        let client = makeClient(transport: transport)
+
+        let day = try await client.startDay()
+        XCTAssertEqual(day.todos.first?.title, "Run")
+        XCTAssertNotNil(day.wakeAt)
+        XCTAssertEqual(day.checkIns.first?.actions.compactMap { DayAction(rawValue: $0.id) }, [.onIt, .snooze, .later])
+        _ = try await client.act(DayAct(action: .onIt, todoId: "todo_1"))
+
+        XCTAssertEqual(transport.requests.first?.httpMethod, "POST")
+        let sent = try XCTUnwrap(transport.requests.last?.httpBody)
+        // A null field would be refused.
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: sent) as? [String: String], ["action": "on_it", "todoId": "todo_1"])
     }
 
     func testBaseURLWithPathOrTrailingSlash() async throws {

@@ -80,6 +80,28 @@ class ApiClient(
         responseDeserializer = QuickBetResponse.serializer(),
     )
 
+    suspend fun day(): WatchDay = get("/api/watch/day", WatchDay.serializer())
+
+    suspend fun startDay(): WatchDay {
+        val response = execute(jsonPost("/api/watch/day/start", "{}", requireToken()))
+        if (!response.isSuccessful) throw ApiErrors.forStatus(response.code, response.body)
+        return decode(response.body, WatchDay.serializer())
+    }
+
+    suspend fun act(act: DayAct): WatchDay = post(
+        path = "/api/watch/day/act",
+        body = act,
+        requestSerializer = DayAct.serializer(),
+        responseDeserializer = WatchDay.serializer(),
+    )
+
+    suspend fun talk(text: String): WatchDay = post(
+        path = "/api/watch/day/talk",
+        body = DayTalkRequest(text),
+        requestSerializer = DayTalkRequest.serializer(),
+        responseDeserializer = WatchDay.serializer(),
+    )
+
     suspend fun unpair(): UnpairResponse {
         val response = execute(jsonPost("/api/watch/unpair", "{}", requireToken()))
         if (!response.isSuccessful) throw ApiErrors.forStatus(response.code, response.body)

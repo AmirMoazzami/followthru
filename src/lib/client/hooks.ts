@@ -2,14 +2,23 @@
 
 import useSWR from "swr";
 import type {
+  CalendarConnectionView,
   ChallengeView,
+  CheckInView,
   CoachMessageView,
+  DayView,
+  FocusView,
+  JournalEntryView,
   LedgerEntryView,
+  MemoryView,
   NotificationView,
+  ProfileView,
   PublicConfig,
+  TodoView,
   UserStats,
   UserView,
 } from "@/lib/types";
+import type { ThemeId } from "@/lib/reputation";
 import { ApiError, fetcher } from "./api";
 
 const noRetryOn401 = {
@@ -25,7 +34,11 @@ export function useConfig() {
 }
 
 export function useMe() {
-  return useSWR<{ user: UserView; stats: UserStats }>("/api/me", fetcher, noRetryOn401);
+  return useSWR<{ user: UserView; stats: UserStats; theme: ThemeId }>("/api/me", fetcher, noRetryOn401);
+}
+
+export function useProfile() {
+  return useSWR<ProfileView>("/api/profile", fetcher, noRetryOn401);
 }
 
 export function useChallenges() {
@@ -48,6 +61,34 @@ export function useNotifications() {
     ...noRetryOn401,
     refreshInterval: 30_000,
   });
+}
+
+export function useTodos() {
+  return useSWR<{ todos: TodoView[] }>("/api/todos", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useDay() {
+  return useSWR<DayView>("/api/day", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useCheckIns() {
+  return useSWR<{ checkIns: CheckInView[] }>("/api/day/check-ins", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useFocus() {
+  return useSWR<FocusView>("/api/focus", fetcher, { ...noRetryOn401, refreshInterval: 60_000 });
+}
+
+export function useMemories() {
+  return useSWR<{ memories: MemoryView[] }>("/api/memories", fetcher, noRetryOn401);
+}
+
+export function useCalendarConnection() {
+  return useSWR<CalendarConnectionView>("/api/connect/google", fetcher, noRetryOn401);
+}
+
+export function useJournal() {
+  return useSWR<{ entries: JournalEntryView[] }>("/api/journal", fetcher, noRetryOn401);
 }
 
 export function useCoach() {
