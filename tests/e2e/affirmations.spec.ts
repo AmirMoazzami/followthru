@@ -109,8 +109,12 @@ test("taps the server has counted are never shown twice while its answer is late
   const lost = page.waitForEvent("requestfailed", (r) => r.url().endsWith("/count"));
   await tap.click();
   await tap.click();
-  await lost;
+  const request = await lost;
   await expect(count).toHaveText("2");
+
+  // Another device counts before this one tries again.
+  const other = await page.request.post(request.url(), { data: { date: request.postDataJSON().date, delta: 3, batch: "another-device" } });
+  expect(other.ok()).toBe(true);
 
   // Opened again: sent once more, and this time the answer is late.
   const shown = await watchCounter(page);
@@ -124,7 +128,7 @@ test("taps the server has counted are never shown twice while its answer is late
   const again = page.waitForRequest((r) => r.url().endsWith("/count"));
   await page.reload();
   await again;
-  await expect(count).toHaveText("2");
+  await expect(count).toHaveText("5");
 
   // Nothing waits for that answer: not a new affirmation, and not more taps.
   await page.getByRole("button", { name: "New" }).click();
@@ -132,13 +136,13 @@ test("taps the server has counted are never shown twice while its answer is late
   await expect(count).toHaveText("0");
   await page.getByRole("button", { name: /^I finish what I start/ }).click();
   await tap.click();
-  await expect(count).toHaveText("3");
+  await expect(count).toHaveText("6");
   const sent = page.waitForResponse((r) => r.url().endsWith("/count") && r.request().postDataJSON().delta === 1 && r.ok());
   answer();
   await sent;
-  await expect(count).toHaveText("3");
-  expect(await shown()).toEqual(["2", "0", "2", "3"]);
+  await expect(count).toHaveText("6");
+  expect(await shown()).toEqual(["5", "0", "5", "6"]);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(count).toHaveText("3");
+  await expect(count).toHaveText("6");
 });

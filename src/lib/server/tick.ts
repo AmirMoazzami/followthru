@@ -49,6 +49,7 @@ export async function runTick(now = new Date()) {
   await sql("delete from check_ins_sent where sent_at < now() - interval '3 days'");
   await sql("delete from goal_snoozes where until_at < now() - interval '1 day'");
   await sql("delete from day_rebuilds where created_at < now() - interval '7 days'");
+  await sql("delete from affirmation_batches where local_date < now() - interval '40 days'");
   const unpaid = await sql<{ id: string; intent: string }>(
     `select id, stripe_payment_intent_id as intent from challenges
       where status = 'pending_payment' and created_at < now() - interval '3 days' and stripe_payment_intent_id is not null

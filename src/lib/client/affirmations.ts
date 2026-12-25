@@ -87,12 +87,18 @@ async function send() {
         listKey(date),
         (list) => {
           // SWR drops a list that is on its way while this one changes. Without asking again, a first load would never show.
-          reload ||= !list || loading > 0;
+          // After a second try too: the list only names the latest sets of taps, so it can't always tell if the first one counted.
+          reload ||= !list || loading > 0 || first.sending !== undefined;
           return (
             list && {
               affirmations: list.affirmations.map((a) =>
-                a.id === id && a.batch !== sending.batch
-                  ? { ...a, today: Math.max(0, a.today + sending.delta), total: Math.max(0, a.total + sending.delta), batch: sending.batch }
+                a.id === id && !a.batches?.includes(sending.batch)
+                  ? {
+                      ...a,
+                      today: Math.max(0, a.today + sending.delta),
+                      total: Math.max(0, a.total + sending.delta),
+                      batches: [sending.batch, ...(a.batches ?? [])],
+                    }
                   : a,
               ),
             }
@@ -144,7 +150,7 @@ export function useAffirmations() {
     const w = date ? waiting[keyOf(a.id, date)] : undefined;
     // A list loaded in the middle of a run of taps can already have the ones on their way. Adding them again
     // would count them twice for a moment, or for longer when the answer never came.
-    const sending = w?.sending && w.sending.batch !== a.batch ? w.sending.delta : 0;
+    const sending = w?.sending && !a.batches?.includes(w.sending.batch) ? w.sending.delta : 0;
     const extra = (w?.delta ?? 0) + sending;
     return { ...a, today: Math.max(0, a.today + extra), total: Math.max(0, a.total + extra) };
   });
